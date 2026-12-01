@@ -484,8 +484,13 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
     private var inputCard: some View {
         VStack(spacing: .spacing0x) {
             if let topics {
-                BrightSuggestionsV5(topics: topics.topics, onSelect: topics.onSelect)
-                    .padding(.bottom, .spacing1x)
+                BrightSuggestionsV5(
+                    topics: topics.topics,
+                    opensOnAppear: topics.opensOnAppear,
+                    onIntroChange: topics.onIntroChange,
+                    onSelect: topics.onSelect
+                )
+                .padding(.bottom, .spacing1x)
             } else if let suggestions, !suggestions.isEmpty {
                 suggestionChips(suggestions)
                     .padding(.leading, .spacing2x)

@@ -76,6 +76,14 @@ struct LighthouseWaveCover<Content: View>: View {
         style.hairlineFade = Constants.rimFade
         style.returnSpeed = Constants.returnSpeed
         style.cornerRadius = Double(CGFloat.screenCornerRadius)
+        style.strength = Constants.strength
+        style.rimStrength = Constants.rimStrength
+        style.hairlineOpacity = Constants.hairlineOpacity
+        style.palette = DistortionWavePalette(
+            colors: [Constants.skyBlue, Constants.cyan],
+            ahead: Constants.cyan,
+            behind: Constants.skyBlue
+        )
         return style
     }
 
@@ -96,14 +104,19 @@ struct LighthouseWaveCover<Content: View>: View {
 
 // Outside the struct: a generic type cannot hold static stored properties.
 private enum Constants {
-    static let travel = 1.4
+    static let skyBlue = DistortionWaveColor(hex: 0x3DAEFF)
+    static let cyan = DistortionWaveColor(hex: 0x00EEFF)
+    static let strength = 0.7
+    static let rimStrength = 0.6
+    static let hairlineOpacity = 0.7
+    static let travel = 1.9
     // The colour on the screen's edges waits longer behind the front and fades out slower, so it
     // lingers around Lighthouse once it has shown.
     static let linger = 0.6
     static let rimFade = 4.0
     // The wave lasts longer with it, so the close runs quicker to answer at once.
-    static let returnSpeed = 2.6
+    static let returnSpeed = 2.3
     // Lighthouse shows once the front has passed the middle of the screen.
-    static let contentDelay: Duration = .milliseconds(1_300)
+    static let contentDelay: Duration = .milliseconds(1_700)
     static let reducedContentDelay: Duration = .milliseconds(300)
 }

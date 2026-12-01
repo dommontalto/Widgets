@@ -57,14 +57,10 @@ struct LighthouseWaypointSheet: View {
 
                 if !isEditing {
                     ToolbarItem(placement: .topBarTrailing) {
-                        Button {
+                        BrightTopRightButtonV5(.text(Constants.skipTitle)) {
                             onSkip()
                             dismiss()
-                        } label: {
-                            Text(Constants.skipTitle)
                         }
-                        .buttonStyle(.borderedProminent)
-                        .tint(.defaultGreen)
                     }
                 }
             },
@@ -147,7 +143,7 @@ struct LighthouseWaypointSheet: View {
         }
         .padding(.horizontal, .spacing3x)
         .padding(.vertical, .spacing1x)
-        .modifier(BrightCardModifierV5())
+        .modifier(BrightCardModifierV5(color: .defaultSheetModalCards))
         .animation(.brightEaseInOut, value: frequency)
     }
 
@@ -231,11 +227,7 @@ struct LighthouseWaypointSheet: View {
 
             Spacer(minLength: .spacing2x)
 
-            DatePicker("", selection: $time, displayedComponents: .hourAndMinute)
-                .datePickerStyle(.compact)
-                .labelsHidden()
-                .tint(.textColor)
-                .modifier(BrightGlassEffectV5(shape: .capsule))
+            BrightDatePillV5(selection: $time, components: .hourAndMinute)
         }
         .padding(.vertical, .spacing2x)
     }
@@ -273,7 +265,7 @@ struct LighthouseWaypointSheet: View {
         }
         .padding(.horizontal, .spacing3x)
         .padding(.vertical, .spacing2x)
-        .modifier(BrightCardModifierV5())
+        .modifier(BrightCardModifierV5(color: .defaultSheetModalCards))
     }
 
     private var focusField: some View {
@@ -289,7 +281,7 @@ struct LighthouseWaypointSheet: View {
                 .lineLimit(Constants.focusLines, reservesSpace: true)
         }
         .padding(.spacing3x)
-        .modifier(BrightCardModifierV5())
+        .modifier(BrightCardModifierV5(color: .defaultSheetModalCards))
     }
 
     private func rowLabel(symbol: String, title: String) -> some View {

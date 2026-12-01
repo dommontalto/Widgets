@@ -84,7 +84,7 @@ struct LighthouseCheckInsSheet: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .padding(.spacing3x)
-        .modifier(BrightCardModifierV5())
+        .modifier(BrightCardModifierV5(color: .defaultSheetModalCards))
         .contentShape(Rectangle())
         .onTapGesture { editing = checkIn.wrappedValue }
     }

@@ -15,11 +15,13 @@ struct LighthouseUsageView: View {
             HStack(alignment: .firstTextBaseline, spacing: .spacing05x) {
                 BrightText("\(Int((used * 100).rounded()))", size: .standout2)
                     .monospacedDigit()
+                    .contentTransition(.numericText(value: used))
                 BrightText(Constants.usedTitle, size: .body1, color: .lightTextColor)
             }
 
             bar
         }
+        .animation(Constants.ramp, value: used)
     }
 
     // The gradient runs the full track, so the filled part shows the colours for how far along it is; the warning
@@ -55,6 +57,7 @@ struct LighthouseUsageView: View {
 
     private enum Constants {
         static let usedTitle = "% used"
+        static let ramp: Animation = .smooth(duration: 0.9)
         static let barHeight: CGFloat = .spacing2x
         static let warningShare = 0.1
         static let hatchInset: CGFloat = 1

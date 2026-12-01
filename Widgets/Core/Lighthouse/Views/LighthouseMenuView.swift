@@ -25,6 +25,7 @@ struct LighthouseMenuView: View {
     // The chat being renamed, and the name being typed for it.
     @State private var renaming: LighthouseHistoryEntry?
     @State private var newTitle = ""
+    @State private var usedFraction: Double = .zero
 
     var body: some View {
         ScrollView(showsIndicators: false) {
@@ -34,7 +35,8 @@ struct LighthouseMenuView: View {
                 if !isSearching {
                     VStack(alignment: .leading, spacing: .spacing3x) {
                         modelRow
-                        LighthouseUsageView(used: Constants.demoUsage)
+                        LighthouseUsageView(used: usedFraction)
+                            .onAppear { usedFraction = Constants.demoUsage }
                     }
                     .transition(.opacity.combined(with: .move(edge: .top)))
 

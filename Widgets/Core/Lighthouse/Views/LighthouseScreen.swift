@@ -22,6 +22,7 @@ struct LighthouseScreen: View {
     @State private var showingConfigurations = false
     @State private var showingSettings = false
     @State private var isMenuOpen = false
+    @State private var isIntroOpen = false
     @State private var chatResetCount = 0
     @State private var attachments = [BrightChatAttachment]()
     @State private var attachmentSource: BrightChatAttachmentSource?
@@ -46,6 +47,12 @@ struct LighthouseScreen: View {
             .toolbar(.hidden, for: .navigationBar)
         }
         .overlay { dictationGlow }
+        .overlay {
+            if isIntroOpen {
+                BrightScreenEdgeBeamV5()
+                    .transition(.opacity)
+            }
+        }
         .onChange(of: isMenuOpen) { _, isMenuOpen in
             guard isMenuOpen else { return }
             isTyping = false
@@ -104,6 +111,10 @@ struct LighthouseScreen: View {
         chat
             .environment(\.brightChatTopics, BrightChatTopics(
                 topics: suggestionTopics,
+                opensOnAppear: hasConversation ? nil : screenTopic.id,
+                onIntroChange: { isOpen in
+                    withAnimation(.brightEaseInOut) { isIntroOpen = isOpen }
+                },
                 onSelect: { prompt in
                     hasConversation = true
                     sentPrompt = prompt

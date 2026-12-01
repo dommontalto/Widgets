@@ -16,6 +16,8 @@ struct BrightSuggestionTopic: Identifiable, Hashable {
 
 struct BrightChatTopics {
     let topics: [BrightSuggestionTopic]
+    var opensOnAppear: BrightSuggestionTopic.ID?
+    var onIntroChange: ((Bool) -> Void)?
     let onSelect: (String) -> Void
 }
 
@@ -26,15 +28,30 @@ extension EnvironmentValues {
 struct BrightSuggestionsV5: View {
     var topics: [BrightSuggestionTopic] = BrightSuggestionsDemo.topics
     var count = Constants.defaultCount
+    var opensOnAppear: BrightSuggestionTopic.ID?
+    var onIntroChange: ((Bool) -> Void)?
     let onSelect: (String) -> Void
 
     @State private var shown: [BrightSuggestionTopic.ID: [String]] = [:]
+    @State private var hasAutoOpened = false
 
     var body: some View {
         ScrollView(.horizontal) {
             HStack(spacing: .spacing1x) {
                 ForEach(topics) { topic in
-                    menu(for: topic)
+                    if topic.id == opensOnAppear, !hasAutoOpened {
+                        tag(for: topic)
+                            .overlay {
+                                BrightSuggestionMenuButton(prompts: prompts(in: topic), onSelect: onSelect) {
+                                    onIntroChange?(true)
+                                } onClose: {
+                                    hasAutoOpened = true
+                                    onIntroChange?(false)
+                                }
+                            }
+                    } else {
+                        menu(for: topic)
+                    }
                 }
             }
         }
@@ -65,10 +82,14 @@ struct BrightSuggestionsV5: View {
                 .menuActionDismissBehavior(.disabled)
             }
         } label: {
-            BrightTagV5(title: topic.title, systemImage: topic.systemImage, isSelected: true) {}
-                .allowsHitTesting(false)
+            tag(for: topic)
         }
         .menuOrder(.fixed)
+    }
+
+    private func tag(for topic: BrightSuggestionTopic) -> some View {
+        BrightTagV5(title: topic.title, systemImage: topic.systemImage, isSelected: true) {}
+            .allowsHitTesting(false)
     }
 
     private func prompts(in topic: BrightSuggestionTopic) -> [String] {
@@ -88,6 +109,74 @@ struct BrightSuggestionsV5: View {
         static let promptSymbol = "arrow.turn.down.right"
         static let randomiseTitle = "Randomise"
         static let randomiseSymbol = "shuffle"
+    }
+}
+
+private struct BrightSuggestionMenuButton: UIViewRepresentable {
+    let prompts: [String]
+    let onSelect: (String) -> Void
+    let onOpen: () -> Void
+    let onClose: () -> Void
+
+    func makeUIView(context: Context) -> MenuButton {
+        let button = MenuButton()
+        button.showsMenuAsPrimaryAction = true
+        button.menu = menu
+        button.onOpen = onOpen
+        button.onClose = onClose
+        return button
+    }
+
+    func updateUIView(_ button: MenuButton, context: Context) {
+        button.menu = menu
+        button.onOpen = onOpen
+        button.onClose = onClose
+    }
+
+    private var menu: UIMenu {
+        UIMenu(children: prompts.map { prompt in
+            UIAction(title: prompt, image: UIImage(systemName: Constants.promptSymbol)) { _ in onSelect(prompt) }
+        })
+    }
+
+    final class MenuButton: UIButton {
+        var onOpen: (() -> Void)?
+        var onClose: (() -> Void)?
+        private var hasOpened = false
+        private var isAutoOpen = false
+
+        override func contextMenuInteraction(
+            _ interaction: UIContextMenuInteraction,
+            willEndFor configuration: UIContextMenuConfiguration,
+            animator: (any UIContextMenuInteractionAnimating)?
+        ) {
+            super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
+            guard isAutoOpen, let onClose else { return }
+            isAutoOpen = false
+            if let animator {
+                animator.addCompletion(onClose)
+            } else {
+                onClose()
+            }
+        }
+
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            guard window != nil, !hasOpened else { return }
+            hasOpened = true
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(Constants.openDelay))
+                guard let self, self.window != nil else { return }
+                self.isAutoOpen = true
+                self.onOpen?()
+                self.performPrimaryAction()
+            }
+        }
+    }
+
+    private enum Constants {
+        static let openDelay: TimeInterval = 2
+        static let promptSymbol = "arrow.turn.down.right"
     }
 }
 

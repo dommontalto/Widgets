@@ -254,6 +254,10 @@ struct HealthWidgetViewV5: View {
     }
 }
 
+extension EnvironmentValues {
+    @Entry var healthGridEntranceHeld = false
+}
+
 struct HealthWidgetGridV5: View {
     @Bindable var editor: HealthWidgetEditorV5
     var onOpen: (HealthWidgetItemV5) -> Void = { _ in }
@@ -265,6 +269,7 @@ struct HealthWidgetGridV5: View {
     @State private var hasShownAll = false
     @State private var isRampReleased = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.healthGridEntranceHeld) private var isEntranceHeld
     // Resets when the touch ends or is cancelled; `onEnded` only fires on the first.
     @GestureState private var isHoldingResizeHandle = false
 
@@ -277,7 +282,7 @@ struct HealthWidgetGridV5: View {
 
         ZStack(alignment: .topLeading) {
             ForEach(Array(layout.widgets.enumerated()), id: \.element.id) { index, widget in
-                if hasShownAll || reduceMotion || index < shownCount {
+                if hasShownAll || (reduceMotion && !isEntranceHeld) || index < shownCount {
                     tile(widget, index: index, cellSize: cellSize)
                 }
             }
@@ -295,7 +300,8 @@ struct HealthWidgetGridV5: View {
         } action: {
             viewport = $0
         }
-        .task {
+        .task(id: isEntranceHeld) {
+            guard !isEntranceHeld, !hasShownAll else { return }
             try? await Task.sleep(for: Constants.entranceDelay)
             for count in 1 ... max(layout.widgets.count, 1) {
                 withAnimation(Constants.entrance) {
@@ -356,6 +362,7 @@ struct HealthWidgetGridV5: View {
                 .environment(\.brightRevealHeld, !isRampReleased && !reduceMotion)
                 .frame(width: frame.width, height: frame.height)
                 .contentShape(.rect(cornerRadius: .cardCornerRadius))
+                .modifier(HealthWidgetEntranceGlowV5(isEnabled: !hasShownAll && !reduceMotion))
                 .overlay(alignment: .topTrailing) {
                     if editor.isEditing {
                         removeButton(for: widget)
@@ -449,6 +456,69 @@ struct HealthWidgetGridV5: View {
         static let liftedShadowRadius: CGFloat = 10
         static let dragMinimumDistance: CGFloat = 5
         static let jiggleInterval: Duration = .milliseconds(130)
+    }
+}
+
+// The launch rim light's glow, swelling out from round a widget once it has landed, then fading away.
+struct HealthWidgetEntranceGlowV5: ViewModifier {
+    // Read once as the widget arrives: the grid stops asking for it while the last glows are still out.
+    @State private var isEnabled: Bool
+    @State private var isLit = false
+    @State private var isDone = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    init(isEnabled: Bool) {
+        _isEnabled = State(initialValue: isEnabled)
+    }
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if isEnabled, !isDone {
+                    GeometryReader { geometry in
+                        Rectangle()
+                            .colorEffect(Self.shader(size: geometry.size))
+                    }
+                    .padding(-Constants.reach)
+                    // Adding light only reads on a dark page; over a light one it would wash out to white.
+                    .blendMode(colorScheme == .dark ? .plusLighter : .normal)
+                    .opacity(isLit ? 1 : 0)
+                    .allowsHitTesting(false)
+                }
+            }
+            .task {
+                guard isEnabled else { return }
+                try? await Task.sleep(for: Constants.landing)
+                withAnimation(.easeInOut(duration: Constants.swell)) {
+                    isLit = true
+                }
+                try? await Task.sleep(for: .seconds(Constants.swell))
+                withAnimation(.easeInOut(duration: Constants.fade)) {
+                    isLit = false
+                }
+                try? await Task.sleep(for: .seconds(Constants.fade))
+                isDone = true
+            }
+    }
+
+    static func shader(size: CGSize) -> Shader {
+        ShaderLibrary.brightTideCardGlow(
+            .float2(size),
+            .float(CGFloat.cardCornerRadius),
+            .float(Constants.reach),
+            .float(Constants.width),
+            .color(.defaultCyan),
+            .color(.defaultSkyBlue),
+            .color(.defaultWhite)
+        )
+    }
+
+    private enum Constants {
+        static let reach: CGFloat = 14
+        static let width: CGFloat = 5
+        static let landing: Duration = .milliseconds(350)
+        static let swell: TimeInterval = 0.6
+        static let fade: TimeInterval = 1.1
     }
 }
 
