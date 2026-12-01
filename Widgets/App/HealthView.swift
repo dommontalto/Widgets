@@ -11,6 +11,7 @@ struct HealthView: View {
     var rootResetID = 0
     var onOpenLighthouse: (LighthouseAction?) -> Void = { _ in }
     var isMenuExpanded: Binding<Bool> = .constant(false)
+    var isInnerScreenOpen: Binding<Bool> = .constant(false)
 
     @State private var selectedPage = HomePage.health.rawValue
     @State private var editor = HealthWidgetEditorV5()
@@ -64,6 +65,9 @@ struct HealthView: View {
                         EmptyView()
                     }
                 }
+            }
+            .onChange(of: showingGenome || showingMyOrders || openedWidget != nil) { _, isOpen in
+                isInnerScreenOpen.wrappedValue = isOpen
             }
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {

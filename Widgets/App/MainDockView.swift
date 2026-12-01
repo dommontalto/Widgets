@@ -20,6 +20,7 @@ struct MainDockView: View {
     @State private var showingLighthouse = false
     @State private var lighthousePrompt: String?
     @State private var isMenuExpanded = false
+    @State private var isInnerScreenOpen = false
     @State private var plusFrame = CGRect.zero
 
     var body: some View {
@@ -76,7 +77,7 @@ struct MainDockView: View {
     }
 
     private var isPlusHidden: Bool {
-        selectedTab == .home && isMenuExpanded
+        selectedTab == .home && (isMenuExpanded || isInnerScreenOpen)
     }
 
     private func openLighthouse(_ action: LighthouseAction?) {
@@ -96,9 +97,10 @@ struct MainDockView: View {
             Tab(value: MainDockTab.home) {
                 HealthView(
                     onOpenLighthouse: openLighthouse,
-                    isMenuExpanded: $isMenuExpanded
+                    isMenuExpanded: $isMenuExpanded,
+                    isInnerScreenOpen: $isInnerScreenOpen
                 )
-                .toolbarVisibility(isMenuExpanded ? .hidden : .visible, for: .tabBar)
+                .toolbarVisibility(isMenuExpanded || isInnerScreenOpen ? .hidden : .visible, for: .tabBar)
             } label: {
                 tabLabel("Home", selected: ImageNames.homeTabIconSelectedV5, unselected: ImageNames.homeTabIconUnselectedV5, tab: .home)
             }
