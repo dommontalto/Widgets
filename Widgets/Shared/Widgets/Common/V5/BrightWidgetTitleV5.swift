@@ -1,8 +1,9 @@
 //
 //  BrightWidgetTitleV5.swift
-//  Widgets
+//  Bright
 //
 //  Created by Dom Montalto on 23/9/2026.
+//  Copyright © 2026 Bryan Jordan. All rights reserved.
 //
 
 import SwiftUI
@@ -48,6 +49,7 @@ struct BrightWidgetTitleV5<Content: View, Accessory: View>: View {
                     Spacer(minLength: .spacing0x)
 
                     accessory
+                        .padding(.trailing, .spacing3x)
                 }
             }
             .padding(.leading, .spacing2x)

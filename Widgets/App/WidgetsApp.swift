@@ -15,12 +15,10 @@ struct WidgetsApp: App {
             if ProcessInfo.processInfo.arguments.contains(WaypointMapHarness.argument) {
                 WaypointMapHarness()
             } else {
-                MainDockView()
-                    .brightToastHostV5()
+                RootView()
             }
             #else
-            MainDockView()
-                .brightToastHostV5()
+            RootView()
             #endif
         }
     }

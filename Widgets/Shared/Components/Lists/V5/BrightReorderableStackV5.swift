@@ -19,6 +19,8 @@ enum BrightReorderKey: String {
     case hydrationSummary
     case intakeSummary
     case macrosSummary
+    case nutritionData
+    case nutritionSummary
     case readinessContributors
     case recoveryContributors
     case sleepScore

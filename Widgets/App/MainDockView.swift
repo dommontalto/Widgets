@@ -118,7 +118,9 @@ struct MainDockView: View {
             }
 
             Tab(value: MainDockTab.dailyLog) {
-                emptyPage
+                NavigationStack {
+                    NutritionView()
+                }
             } label: {
                 tabLabel("Daily", selected: ImageNames.logTabIconSelectedV5, unselected: ImageNames.logTabIconUnselectedV5, tab: .dailyLog)
             }
@@ -144,10 +146,6 @@ struct MainDockView: View {
         NavigationStack {
             VaultView(title: "Vault")
         }
-    }
-
-    private var emptyPage: some View {
-        Color.defaultBackground.ignoresSafeArea()
     }
 
     private var addTabLabel: some View {

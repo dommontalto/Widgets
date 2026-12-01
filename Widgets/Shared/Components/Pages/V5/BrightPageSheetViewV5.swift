@@ -9,6 +9,7 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var brightPageBackground: Color = .defaultBackground
+    @Entry var brightIsOnSheet: Bool = false
 }
 
 struct BrightPageSheetViewV5<Content: View, Trailing: ToolbarContent>: View {
@@ -59,6 +60,7 @@ struct BrightPageSheetViewV5<Content: View, Trailing: ToolbarContent>: View {
             }
         }
         .environment(\.brightPageBackground, backgroundColor)
+        .environment(\.brightIsOnSheet, true)
     }
 
     private var stackContent: some View {

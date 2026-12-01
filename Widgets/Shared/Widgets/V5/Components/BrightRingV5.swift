@@ -51,10 +51,11 @@ struct BrightRingV5: View {
 
     // Starts empty and fills to its progress the first time it shows.
     @State private var isRevealed = false
+    @Environment(\.brightRevealIsStatic) private var isStatic
 
     var body: some View {
         let lineWidth = size.diameter * size.thicknessRatio
-        let shown = isRevealed ? progress : 0
+        let shown = isRevealed || isStatic ? progress : 0
         let filled = min(max(shown, 0), 1)
         let overflow = min(max(shown - 1, 0), 1)
 

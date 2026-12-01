@@ -177,7 +177,7 @@ struct BrightVerticalBarChartWidgetV5: View {
     private var header: some View {
         VStack(alignment: .leading, spacing: .spacing05x) {
             HStack(spacing: .spacing1x) {
-                BrightWidgetIconV5(systemImage: systemImage, style: appearance.iconStyle)
+                BrightWidgetIconV5(systemImage: systemImage, style: appearance.iconStyle, image: appearance.iconImage)
 
                 BrightText(title, size: .body1)
             }

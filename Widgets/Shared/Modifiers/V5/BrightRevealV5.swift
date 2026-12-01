@@ -11,6 +11,8 @@ extension EnvironmentValues {
     // Bumping it plays every widget's reveal again.
     @Entry var brightRevealReplay = 0
     @Entry var brightRevealHeld = false
+    // Drawn revealed from the first frame, for renders that never appear (ImageRenderer).
+    @Entry var brightRevealIsStatic = false
 }
 
 // Turns `isRevealed` on with a bounce the first time a widget appears, so it can grow its
@@ -52,9 +54,16 @@ private struct BrightRevealV5: ViewModifier {
             isRevealed = true
             return
         }
-        withAnimation(.brightReveal) {
-            isRevealed = true
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(.random(in: Constants.delayRange)))
+            withAnimation(.brightReveal) {
+                isRevealed = true
+            }
         }
+    }
+
+    private enum Constants {
+        static let delayRange: ClosedRange<Double> = 0 ... 0.6
     }
 }
 

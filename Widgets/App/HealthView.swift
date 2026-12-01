@@ -56,8 +56,13 @@ struct HealthView: View {
                 MyOrdersView()
             }
             .navigationDestination(item: $openedWidget) { kind in
-                BrightPageViewV5(title: kind.title) {
-                    EmptyView()
+                switch kind {
+                case .intake, .macros, .micros, .nutrition:
+                    NutritionView()
+                default:
+                    BrightPageViewV5(title: kind.title) {
+                        EmptyView()
+                    }
                 }
             }
             .toolbar {

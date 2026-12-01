@@ -51,6 +51,7 @@ final class BrightSwipePageState {
     var pageOpacities: [Int: CGFloat] = [:]
     var pageTitleOpacities: [Int: CGFloat] = [:]
     var pageScrollY: [Int: CGFloat] = [:]
+    var pageHeroY: [Int: CGFloat] = [:]
 
     var preferenceOpacity: CGFloat = 0
     var activeOpacity: CGFloat = 0
@@ -133,6 +134,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
     // Full-bleed page background. Defaults to `nil` (no background) so sheet
     // call sites keep their own; standalone screens pass `.defaultBackground`.
     let backgroundColor: Color?
+    let hero: BrightHeroGradientV5.Style?
     let refreshPageIndex: Int?
     let onRefresh: (() async -> Void)?
     // A tap on a pill, selected or not, before the selection moves. The
@@ -176,6 +178,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
         scrollControlledPageIndex: Int? = nil,
         verticalScrollDisabledPageIndex: Int? = nil,
         backgroundColor: Color? = nil,
+        hero: BrightHeroGradientV5.Style? = nil,
         refreshPageIndex: Int? = nil,
         onRefresh: (() async -> Void)? = nil,
         onPillTap: ((Int) -> Void)? = nil,
@@ -206,6 +209,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
         self.scrollControlledPageIndex = scrollControlledPageIndex
         self.verticalScrollDisabledPageIndex = verticalScrollDisabledPageIndex
         self.backgroundColor = backgroundColor
+        self.hero = hero
         self.refreshPageIndex = refreshPageIndex
         self.onRefresh = onRefresh
         self.onPillTap = onPillTap
@@ -255,7 +259,9 @@ struct BrightSwipePageViewV5<Content: View>: View {
             }
             // Room under every page's last element, so screens don't each pad their own bottom.
             .background {
-                if let backgroundColor {
+                if let hero {
+                    SwipePageHero(style: hero, state: state, activePage: scrollPosition ?? selectedIndex)
+                } else if let backgroundColor {
                     backgroundColor.ignoresSafeArea()
                 }
             }
@@ -459,6 +465,10 @@ struct BrightSwipePageViewV5<Content: View>: View {
         let followRun = pillFollowMaxShift ?? max(0, state.titleBlockHeight - titleTopInset)
         let headerCap = max(SwipePageConstants.titleFadeSettled, .spacing2x + followRun)
         let newY = min(metrics.y, headerCap)
+        if hero != nil {
+            let heroY = min(max(metrics.y, 0), BrightHeroGradientV5.height)
+            if state.pageHeroY[i] != heroY { state.pageHeroY[i] = heroY }
+        }
         // The geometry reports on any change, and a sheet changing height
         // changes the container every frame while it moves. Only the offset
         // drives the header, so a report that leaves it where it was writes
@@ -649,6 +659,8 @@ private struct SwipePagePillRow: View {
     var pillAccessory: AnyView? = nil
     let onPillTap: (Int) -> Void
 
+    @Environment(\.brightIsOnSheet) private var isOnSheet
+
     var body: some View {
         HStack(spacing: SwipePageConstants.inlineTabSpacing) {
             // Only the selected pill names its page; the rest fold down to their icon
@@ -660,6 +672,7 @@ private struct SwipePagePillRow: View {
                     image: pages[i].image,
                     systemImage: pages[i].systemImage,
                     isSelected: isSelected,
+                    isGlass: !isOnSheet,
                     selectedTint: .swipePagePillText,
                     selectedFill: .swipePagePillBackground,
                     buttonSize: .medium,
@@ -722,4 +735,31 @@ enum SwipePageConstants {
     // `handlePageScroll`. Beyond it a scroll changes nothing the header shows.
     static let titleFadeSettled: CGFloat = 66
     static let toastLift: CGFloat = .spacing8x
+    static let heroFadeSpeed = 1.6
+}
+
+private struct SwipePageHero: View {
+    let style: BrightHeroGradientV5.Style
+    let state: BrightSwipePageState
+    let activePage: Int
+
+    @State private var fadeTick = 0
+
+    var body: some View {
+        ZStack(alignment: .top) {
+            Color.defaultBackground
+
+            BrightHeroGradientV5(style: style)
+                .phaseAnimator([Double.opaque, Double.zero], trigger: fadeTick) { content, opacity in
+                    content.opacity(opacity)
+                } animation: { opacity in
+                    opacity == Double.zero ? nil : .brightReveal.speed(SwipePageConstants.heroFadeSpeed)
+                }
+                .offset(y: -(state.pageHeroY[activePage] ?? 0))
+        }
+        .ignoresSafeArea()
+        .onChange(of: activePage) { old, new in
+            if (state.pageHeroY[old] ?? 0) != (state.pageHeroY[new] ?? 0) { fadeTick += 1 }
+        }
+    }
 }

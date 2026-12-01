@@ -12,6 +12,10 @@ nonisolated class ImageNames {
     // MARK: - Add widget
 
     static let activityTileV5 = "activity_tile_v5"
+    static let carbsTileV5 = "carbs_tile_v5"
+    static let fatsTileV5 = "fats_tile_v5"
+    static let proteinTileV5 = "protein_tile_v5"
+    static let macroViewIconV5 = "macro_view_icon_v5"
     static let exerciseTileV5 = "exercise_tile_v5"
     static let heartTileV5 = "heart_tile_v5"
     static let intakeTileV5 = "intake_tile_v5"
@@ -140,6 +144,8 @@ nonisolated class ImageNames {
     // MARK: - Account
 
     static let brightLogoSearchingV4           = "bright_logo_searching_v4"
+    static let brightMarkWhiteV5               = "Logos/bright_mark_white_v5"
+    static let brightTextV5                    = "bright_text_v5"
     static let circleCheckmarkV5               = "circle-checkmark_v5"
     static let warningDiamondYellowV4          = "warning_diamond_yellow_v4"
     static let warningTriangleOrangeV5         = "warning_triangle_orange_v5"
