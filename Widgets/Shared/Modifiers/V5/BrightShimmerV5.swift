@@ -9,6 +9,7 @@ import SwiftUI
 
 private struct BrightShimmerV5: ViewModifier {
     var isActive = true
+    var duration: TimeInterval = BrightShimmerV5Constants.sweepDuration
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
@@ -31,20 +32,20 @@ private struct BrightShimmerV5: ViewModifier {
             }
             .animation(.brightEaseInOut, value: isShimmering)
             .onAppear {
-                withAnimation(.linear(duration: Constants.sweepDuration).repeatForever(autoreverses: false)) {
+                withAnimation(.linear(duration: duration).repeatForever(autoreverses: false)) {
                     isSweeping = true
                 }
             }
     }
+}
 
-    private enum Constants {
-        static let sweepDuration: TimeInterval = 1.4
-    }
+private enum BrightShimmerV5Constants {
+    static let sweepDuration: TimeInterval = 1.4
 }
 
 extension View {
-    func brightShimmerV5(isActive: Bool = true) -> some View {
-        modifier(BrightShimmerV5(isActive: isActive))
+    func brightShimmerV5(isActive: Bool = true, duration: TimeInterval = 1.4) -> some View {
+        modifier(BrightShimmerV5(isActive: isActive, duration: duration))
     }
 }
 

@@ -8,16 +8,8 @@
 import SwiftUI
 
 struct AddWidgetSheetV5: View {
-    // How many widgets are on the grid now, for the debug stats.
-    var widgetCount: Int?
     let onAdd: (HealthWidgetItemV5) -> Void
     let onReset: () -> Void
-    var onAddAll: (() -> Void)?
-    var onRemoveAll: (() -> Void)?
-    var onShowAll: ((BrightWidgetSizeV5) -> Void)?
-    var onShowFamily: ((HealthWidgetStyleV5.Family) -> Void)?
-    var onShowRandom: ((Int) -> Void)?
-    var onShowNew: (() -> Void)?
 
     @Environment(\.dismiss) private var dismiss
     @State private var path = NavigationPath()
@@ -36,98 +28,11 @@ struct AddWidgetSheetV5: View {
                     }
 
                     BrightRowGroupV5(color: .defaultSheetModalCards) {
-                        BrightRowV5("Reset to default", icon: .symbol("arrow.counterclockwise"), trailing: .none) {
+                        BrightRowV5("Reset widgets to default", icon: .symbol("arrow.counterclockwise"), trailing: .none) {
                             BrightHaptic.medium.play()
                             isConfirmingReset = true
                         }
-
-
-                        #if DEBUG
-                        if let onAddAll {
-                            BrightRowV5("Add all widgets", icon: .symbol("square.grid.2x2", tint: .defaultGreen), trailing: .none) {
-                                BrightHaptic.medium.play()
-                                onAddAll()
-                                dismiss()
-                            }
-                        }
-
-                        if let onShowAll {
-                            ForEach(BrightWidgetSizeV5.allCases, id: \.self) { size in
-                                BrightRowV5(
-                                    "Show all \(size.title.lowercased())",
-                                    icon: .symbol("rectangle.grid.2x2", tint: .defaultSkyBlue),
-                                    trailing: .none
-                                ) {
-                                    BrightHaptic.medium.play()
-                                    onShowAll(size)
-                                    dismiss()
-                                }
-                            }
-                        }
-
-                        if let onShowFamily {
-                            ForEach(HealthWidgetStyleV5.Family.allCases, id: \.self) { family in
-                                BrightRowV5(
-                                    "Show \(family.title)",
-                                    icon: .symbol("square.stack", tint: .defaultSkyBlue),
-                                    trailing: .none
-                                ) {
-                                    BrightHaptic.medium.play()
-                                    onShowFamily(family)
-                                    dismiss()
-                                }
-                            }
-                        }
-
-                        if let onShowRandom {
-                            BrightRowV5(
-                                "Show random \(Constants.randomCount)",
-                                icon: .symbol("shuffle", tint: .defaultSkyBlue),
-                                trailing: .none
-                            ) {
-                                BrightHaptic.medium.play()
-                                onShowRandom(Constants.randomCount)
-                                dismiss()
-                            }
-                        }
-
-                        if let onShowNew {
-                            BrightRowV5("Show new", icon: .symbol("sparkles", tint: .defaultYellow), trailing: .none) {
-                                BrightHaptic.medium.play()
-                                onShowNew()
-                                dismiss()
-                            }
-                        }
-
-                        if let onRemoveAll {
-                            BrightRowV5("Remove all widgets", icon: .symbol("trash", tint: .defaultRed), trailing: .none) {
-                                BrightHaptic.medium.play()
-                                onRemoveAll()
-                                dismiss()
-                            }
-                        }
-                        #endif
                     }
-
-                    #if DEBUG
-                    BrightRowGroupV5(header: "Stats", color: .defaultSheetModalCards) {
-                        if let widgetCount {
-                            BrightRowV5("On the grid", trailing: .value("\(widgetCount)"))
-                        }
-
-                        BrightRowV5("Rows", trailing: .value("\(HealthWidgetKindV5.allCases.count)"))
-
-                        BrightRowV5("Designs", trailing: .value("\(HealthWidgetCatalogV5.designCount)"))
-
-                        BrightRowV5("With every size", trailing: .value("\(HealthWidgetCatalogV5.sizedCount)"))
-
-                        BrightRowV5("With every option", trailing: .value("\(HealthWidgetCatalogV5.optionCount)"))
-
-                        ForEach(HealthWidgetStyleV5.Family.allCases, id: \.self) { family in
-                            BrightRowV5(family.title, trailing: .value("\(HealthWidgetCatalogV5.optionCount(of: family))"))
-                        }
-                    }
-                    #endif
                 }
                 .padding(.vertical, .spacing3x)
             }
@@ -150,10 +55,6 @@ struct AddWidgetSheetV5: View {
                 Text("Your widgets go back to the default layout.")
             }
         }
-    }
-
-    private enum Constants {
-        static let randomCount = 10
     }
 }
 

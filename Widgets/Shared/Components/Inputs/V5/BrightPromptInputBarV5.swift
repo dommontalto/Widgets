@@ -134,6 +134,11 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         .animation(.brightSnappy, value: attachments)
         .animation(.brightSnappy, value: action)
         .onDisappear { dictation.stop() }
+        .onChange(of: dictation.isStartRequested, initial: true) { _, isStartRequested in
+            guard isStartRequested else { return }
+            dictation.isStartRequested = false
+            Task { await dictation.start($text) }
+        }
         .padding(.spacing2x)
         .frame(maxWidth: .infinity)
         .contentShape(.rect)

@@ -18,8 +18,11 @@ struct HealthView: View {
     @State private var revealReplay = 0
     @State private var showsEmptyState = false
     @State private var showingGenome = false
+    @State private var showingLab = false
     @State private var showingMyOrders = false
+    @State private var showingDataLogs = false
     @State private var openedWidget: HealthWidgetKindV5?
+    @State private var hasShownSyncStatus = false
 
     var body: some View {
         NavigationStack {
@@ -30,6 +33,10 @@ struct HealthView: View {
             ) {
                 SideMenuView(
                     isExpanded: isMenuExpanded,
+                    onLab: {
+                        isMenuExpanded.wrappedValue = false
+                        showingLab = true
+                    },
                     onDNA: {
                         isMenuExpanded.wrappedValue = false
                         showingGenome = true
@@ -37,6 +44,10 @@ struct HealthView: View {
                     onMyOrders: {
                         isMenuExpanded.wrappedValue = false
                         showingMyOrders = true
+                    },
+                    onDataLogs: {
+                        isMenuExpanded.wrappedValue = false
+                        showingDataLogs = true
                     }
                 ) {
                     BrightHaptic.medium.play()
@@ -54,8 +65,16 @@ struct HealthView: View {
                 GenomeView()
                     .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
             }
+            .navigationDestination(isPresented: $showingLab) {
+                LabsView()
+                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
+            }
             .navigationDestination(isPresented: $showingMyOrders) {
                 MyOrdersView()
+                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
+            }
+            .navigationDestination(isPresented: $showingDataLogs) {
+                DataLogsView()
                     .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
             }
             .navigationDestination(item: $openedWidget) { kind in
@@ -71,7 +90,7 @@ struct HealthView: View {
                 }
                 .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
             }
-            .onChange(of: showingGenome || showingMyOrders || openedWidget != nil) { _, isOpen in
+            .onChange(of: showingGenome || showingLab || showingMyOrders || showingDataLogs || openedWidget != nil) { _, isOpen in
                 isInnerScreenOpen.wrappedValue = isOpen
             }
             .toolbar {
@@ -114,23 +133,10 @@ struct HealthView: View {
                 }
             }
             .sheet(isPresented: $editor.isShowingAddSheet) {
-                AddWidgetSheetV5(widgetCount: editor.layout.widgets.count) {
+                AddWidgetSheetV5 {
                     editor.add($0)
                 } onReset: {
                     editor.layout.reset()
-                } onAddAll: {
-                    editor.layout.addAll()
-                } onRemoveAll: {
-                    editor.layout.removeAll()
-                } onShowAll: { size in
-                    editor.layout.showAll(size)
-                } onShowFamily: { family in
-                    editor.layout.showAll(family)
-                } onShowRandom: { count in
-                    editor.layout.showRandom(count)
-                } onShowNew: {
-                    editor.layout.removeAll()
-                    newWidgets.forEach(editor.layout.add)
                 }
                 .presentationDragIndicator(.hidden)
                 .presentationContentInteraction(.scrolls)
@@ -146,26 +152,6 @@ struct HealthView: View {
             }
         }
         .id(rootResetID)
-    }
-
-    private var newWidgets: [HealthWidgetItemV5] {
-        [
-            HealthWidgetItemV5(kind: .exercise, style: .exerciseSplits, size: .medium),
-            HealthWidgetItemV5(kind: .exercise, style: .exerciseSplits, size: .large),
-            HealthWidgetItemV5(kind: .nutrition, style: .nutritionNumber, size: .small),
-            HealthWidgetItemV5(kind: .journal, style: .journalChecklist, size: .small),
-            HealthWidgetItemV5(kind: .intake, style: .intakeMeter, size: .small),
-            HealthWidgetItemV5(kind: .water, style: .waterMeter, size: .small),
-            HealthWidgetItemV5(kind: .macros, style: .macroMeters, size: .small),
-            HealthWidgetItemV5(kind: .wellbeing, style: .wellbeingMeters, size: .small),
-            HealthWidgetItemV5(kind: .macros, style: .macroMeters, size: .medium),
-            HealthWidgetItemV5(kind: .wellbeing, style: .wellbeingMeters, size: .medium),
-        ]
-            + HealthWidgetItemV5(kind: .macros, style: .macroMeter, size: .small).picks
-            + HealthWidgetItemV5(kind: .sleep, style: .sleepStageMeter, size: .small).picks
-            + HealthWidgetItemV5(kind: .wellbeing, style: .wellbeingMeter, size: .small).picks
-            + HealthWidgetItemV5(kind: .sleep, style: .sleepStageRing, size: .small).picks
-            + HealthWidgetItemV5(kind: .wellbeing, style: .wellbeingRing, size: .small).picks
     }
 
     private var content: some View {
@@ -199,6 +185,7 @@ struct HealthView: View {
         }
         .background(Color.defaultBackground.ignoresSafeArea())
         .environment(\.brightRevealReplay, revealReplay)
+        .task { await showSyncStatus() }
         .onChange(of: selectedPage) {
             UIApplication.shared.sendAction(
                 #selector(UIResponder.resignFirstResponder),
@@ -207,6 +194,15 @@ struct HealthView: View {
                 for: nil
             )
         }
+    }
+
+    private func showSyncStatus() async {
+        guard !hasShownSyncStatus else { return }
+        hasShownSyncStatus = true
+        try? await Task.sleep(for: .seconds(Constants.syncStatusDelay))
+        BrightToastPresenterV5.shared.loading("Health data syncing")
+        try? await Task.sleep(for: .seconds(Constants.syncDuration))
+        BrightToastPresenterV5.shared.success("Synced at \(Date.now.formatted(.brightTime))")
     }
 
     private var healthPage: some View {
@@ -223,6 +219,8 @@ struct HealthView: View {
 
     private enum Constants {
         static let editingBottomRoom: CGFloat = 300
+        static let syncStatusDelay: TimeInterval = 1
+        static let syncDuration: TimeInterval = 3
         static let logoSize: CGFloat = 22
         static let menuToggleDuration: TimeInterval = 0.25
         static let menuToggleBounce: Double = 0.02

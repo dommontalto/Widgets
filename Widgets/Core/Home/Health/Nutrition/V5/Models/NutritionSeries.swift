@@ -41,7 +41,6 @@ enum NutritionSummarySection: String, BrightReorderableSection {
     case today
     case comparison
     case macros
-    case patterns
     case micros
     case meals
     case recipes

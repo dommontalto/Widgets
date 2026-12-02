@@ -102,7 +102,6 @@ enum NutritionDemo {
 
     static var pastWeek: [Day] { Array(days.suffix(Constants.weekLength)) }
 
-    static let intakePattern: [Double] = [7.4, 7.9, 10.1, 12.6, 13.1, 15.5, 18.7, 19.3]
 
     static let pinnedMicros: [Micro] = [
         micro("vitaminC", title: "Vit C"),

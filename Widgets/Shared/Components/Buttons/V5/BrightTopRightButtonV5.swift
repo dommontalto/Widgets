@@ -40,8 +40,6 @@ struct BrightTopRightButtonV5: View {
             Button(action: action) {
                 label
             }
-            .buttonStyle(.borderedProminent)
-            .tint(.defaultGreen)
             .transition(.opacity.combined(with: .scale).animation(.brightEaseInOut))
         } else {
             Button {
@@ -63,7 +61,7 @@ struct BrightTopRightButtonV5: View {
         case let .tick(title):
             Label(title, systemImage: "checkmark")
                 .labelStyle(.iconOnly)
-                .foregroundStyle(isActive ? Color.black : Color.textColor)
+                .foregroundStyle(Color.textColor)
         case .log, .text:
             Text(kind.title)
         }

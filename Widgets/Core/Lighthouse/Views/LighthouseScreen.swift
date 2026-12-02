@@ -111,7 +111,7 @@ struct LighthouseScreen: View {
         chat
             .environment(\.brightChatTopics, BrightChatTopics(
                 topics: suggestionTopics,
-                opensOnAppear: hasConversation ? nil : screenTopic.id,
+                opensOnAppear: nil, // opensOnAppear: hasConversation ? nil : screenTopic.id
                 onIntroChange: { isOpen in
                     withAnimation(.brightEaseInOut) { isIntroOpen = isOpen }
                 },
@@ -211,7 +211,6 @@ struct LighthouseScreen: View {
             onDismiss: onClose,
             onAttach: { attachmentSource = $0 },
             externalPrompt: $sentPrompt,
-            showsWelcome: false,
             isWhispering: isWhispering
         )
     }
@@ -288,7 +287,7 @@ struct LighthouseScreen: View {
 
     // A whisper is a session of its own, so switching either way starts a fresh chat.
     private func toggleWhisper() {
-        withAnimation(.brightSnappy) { isWhispering.toggle() }
+        withAnimation(.brightEaseInOut) { isWhispering.toggle() }
         hasConversation = false
         isThinking = false
         attachments = []

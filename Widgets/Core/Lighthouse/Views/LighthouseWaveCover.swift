@@ -109,7 +109,7 @@ private enum Constants {
     static let strength = 0.7
     static let rimStrength = 0.6
     static let hairlineOpacity = 0.7
-    static let travel = 1.9
+    static let travel = 1.6
     // The colour on the screen's edges waits longer behind the front and fades out slower, so it
     // lingers around Lighthouse once it has shown.
     static let linger = 0.6
@@ -117,6 +117,6 @@ private enum Constants {
     // The wave lasts longer with it, so the close runs quicker to answer at once.
     static let returnSpeed = 2.3
     // Lighthouse shows once the front has passed the middle of the screen.
-    static let contentDelay: Duration = .milliseconds(1_700)
+    static let contentDelay: Duration = .milliseconds(700)
     static let reducedContentDelay: Duration = .milliseconds(300)
 }

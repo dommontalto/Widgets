@@ -245,6 +245,11 @@ enum VaultTestingSortOrder: String, CaseIterable, Identifiable {
 }
 
 extension VaultClinicTest {
+    func matches(_ query: String) -> Bool {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return true }
+        return ([name, detail] + included).contains { $0.localizedCaseInsensitiveContains(query) }
+    }
     func checkoutItem(type: VaultTestAvailability, clinic: VaultTestingClinic) -> BrightCheckoutItem {
         BrightCheckoutItem(
             title: name,

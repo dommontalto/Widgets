@@ -89,13 +89,14 @@ struct LighthouseChatView: View {
         )
         // Shown as is: no fade or rise, so it's simply there when the tray is pulled up.
         .overlay {
-            if messages.isEmpty, showsWelcome {
+            if messages.isEmpty, showsWelcome, !isWhispering {
                 welcome
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
         }
         .animation(.brightEaseInOut, value: messages.isEmpty)
+        .animation(.brightEaseInOut, value: isWhispering)
         .safeAreaInset(edge: .top, spacing: .spacing0x) {
             Color.clear.frame(height: .spacing2x)
         }
@@ -114,17 +115,21 @@ struct LighthouseChatView: View {
         }
     }
 
-    // One spacer above and three below park it a quarter of the way down, and
-    // let it ride up and back as the keyboard comes and goes.
     private var welcome: some View {
         VStack(spacing: .spacing2x) {
             Spacer(minLength: .spacing0x)
 
-            LighthouseBeacon(isLit: true)
-                .onGeometryChange(for: CGPoint.self) { proxy in
-                    let frame = proxy.frame(in: .global)
-                    return CGPoint(x: frame.midX, y: frame.midY)
-                } action: { onBeaconCentre($0) }
+            VStack(spacing: .spacing3x) {
+                BrightSolvingGalaxyV5(state: .idle, size: Constants.welcomeOrbSize)
+                    .onGeometryChange(for: CGPoint.self) { proxy in
+                        let frame = proxy.frame(in: .global)
+                        return CGPoint(x: frame.midX, y: frame.midY)
+                    } action: { onBeaconCentre($0) }
+
+                BrightText(Constants.welcomeTitle, size: .subheading, color: .semiLightTextColor)
+                    .multilineTextAlignment(.center)
+                    .brightShimmerV5(duration: Constants.welcomeShimmer)
+            }
 
             Spacer(minLength: .spacing0x)
             Spacer(minLength: .spacing0x)
@@ -132,6 +137,8 @@ struct LighthouseChatView: View {
         }
         .frame(maxHeight: .infinity)
         .padding(.horizontal, .spacing6x)
+        .offset(y: isTyping.wrappedValue ? -Constants.typingLift : .spacing0x)
+        .animation(.brightEaseInOut, value: isTyping.wrappedValue)
     }
 
     private var modelPickerButton: some View {
@@ -308,6 +315,10 @@ struct LighthouseChatView: View {
     }
 
     private enum Constants {
+        static let welcomeOrbSize: CGFloat = 100
+        static let welcomeShimmer: TimeInterval = 3
+        static let typingLift: CGFloat = .spacing4x
+        static let welcomeTitle = "Ask Lighthouse anything"
         static let quickActions = [
             BrightChatExample("bell.badge.waveform", "Create alerts"),
             BrightChatExample("person.fill.checkmark.and.xmark", "Check In"),

@@ -16,6 +16,7 @@ import SwiftUI
 final class BrightDictation {
     private(set) var isListening = false
     private(set) var audioLevel: Double = 0
+    var isStartRequested = false
 
     private let recognizer = SFSpeechRecognizer()
     private let engine = AVAudioEngine()

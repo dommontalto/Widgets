@@ -5,12 +5,14 @@
 
 import SwiftUI
 
-// The iOS app's side menu. What's New, DNA, My Orders and Edit Home screen work;
-// Labs, the profile header, My Documents, the account rows and Log out are laid out but inert.
+// The iOS app’s side menu. What’s New, Lab, DNA, My Orders and Edit Home screen work;
+// The profile header, My Documents, the account rows and Log out are laid out but inert.
 struct SideMenuView: View {
     @Binding var isExpanded: Bool
+    let onLab: () -> Void
     let onDNA: () -> Void
     let onMyOrders: () -> Void
+    let onDataLogs: () -> Void
     let onEditHomescreen: () -> Void
 
     @State private var showingWhatsNew = false
@@ -27,7 +29,7 @@ struct SideMenuView: View {
                     showingWhatsNew = true
                 }
                 .staggered(at: 0, in: visibleRows)
-                tile(image: ImageNames.sideMenuLabsV5, title: "Lab") {}
+                tile(image: ImageNames.sideMenuLabsV5, title: "Lab", action: onLab)
                     .staggered(at: 0, in: visibleRows)
                 tile(image: ImageNames.sideMenuDNAV5, title: "DNA", action: onDNA)
                     .staggered(at: 1, in: visibleRows)
@@ -42,6 +44,8 @@ struct SideMenuView: View {
                 item(systemImage: "shippingbox.fill", color: .defaultYellow, title: "My Orders", action: onMyOrders)
                     .staggered(at: 3, in: visibleRows)
                 item(systemImage: "waveform.path.ecg.text.page", color: .defaultGreen, title: "My Documents")
+                    .staggered(at: 4, in: visibleRows)
+                item(systemImage: "text.append", color: .defaultOrange, title: "Manage Data", action: onDataLogs)
                     .staggered(at: 4, in: visibleRows)
                 item(image: ImageNames.sideMenuEditHomeV5, title: "Edit Home screen", action: onEditHomescreen)
                     .staggered(at: 5, in: visibleRows)

@@ -288,10 +288,8 @@ struct BrightSwipePageViewV5<Content: View>: View {
                             activePage: scrollPosition ?? selectedIndex,
                             onPillTap: handlePillTap
                         )
-                        .offset(y: isPillRowUnderToast ? -SwipePageConstants.toastLift : 0)
-                        .opacity(showInlineTabs && !isPillRowUnderToast ? 1 : 0)
-                        .allowsHitTesting(showInlineTabs && !isPillRowUnderToast)
-                        .animation(.brightBouncy, value: isPillRowUnderToast)
+                        .opacity(showInlineTabs ? 1 : 0)
+                        .allowsHitTesting(showInlineTabs)
                     }
                 } else if let file {
                     ToolbarItem(placement: .principal) {
@@ -317,10 +315,6 @@ struct BrightSwipePageViewV5<Content: View>: View {
             }
     }
 
-    private var isPillRowUnderToast: Bool {
-        BrightToastPresenterV5.shared.isOnScreen
-    }
-
     private var shouldShowFloatingPill: Bool {
         showInlineTabs && !pillsInToolbar
     }
@@ -328,7 +322,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
     private var pinnedTop: CGFloat? {
         guard shouldShowFloatingPill else { return nil }
         let followRun = (fakeLargeTitle ?? "").isEmpty ? 0 : pillFollowMaxShift ?? max(0, state.titleBlockHeight - titleTopInset)
-        return pagerTop + state.titleBlockHeight - followRun + SwipePageConstants.pillHeight + .spacing2x
+        return pagerTop + state.titleBlockHeight - followRun
     }
 
     // MARK: Pager
@@ -749,7 +743,6 @@ enum SwipePageConstants {
     // derives from a scroll have both reached 1: (56 + 10) in
     // `handlePageScroll`. Beyond it a scroll changes nothing the header shows.
     static let titleFadeSettled: CGFloat = 66
-    static let toastLift: CGFloat = .spacing8x
     static let heroFadeSpeed = 1.6
 }
 

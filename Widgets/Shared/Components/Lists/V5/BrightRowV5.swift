@@ -169,7 +169,7 @@ struct BrightRowV5<Custom: View>: View {
     }
 
     private enum Constants {
-        static var height: CGFloat { .rowHeight }
+        static var height: CGFloat { .rowHeight + .spacing1x }
         static var iconSize: CGFloat { 28 }
     }
 }

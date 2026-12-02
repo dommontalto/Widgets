@@ -183,15 +183,6 @@ struct NutritionView: View {
                         contributors: NutritionDemo.summaryContributors
                     )
                 }
-            case .patterns:
-                BrightWidgetTitleV5(icon: .symbol("aqi.medium"), title: "Patterns") {
-                    BrightPatternWidgetV5(
-                        title: "Avg intake pattern",
-                        subtitle: "Past 14 days",
-                        hours: NutritionDemo.intakePattern,
-                        color: .defaultGreen
-                    )
-                }
             case .micros:
                 BrightWidgetTitleV5(icon: .symbol("atom"), title: "Micros") {
                     NutritionMicrosWidgetV5(subtitle: NutritionDemo.todaySubtitle, micros: NutritionDemo.summaryMicros)
@@ -240,7 +231,7 @@ struct NutritionView: View {
                 }
             }
         } label: {
-            BrightPillButton(comparedSeries.comparisonAppearance.title, size: .body1, buttonSize: .medium) {}
+            BrightPillButton(comparedSeries.comparisonAppearance.title, systemImage: comparedSeries.comparisonAppearance.systemImage, size: .body1, buttonSize: .medium) {}
                 .allowsHitTesting(false)
         }
         .brightHapticV5(.light, trigger: comparedSeries)

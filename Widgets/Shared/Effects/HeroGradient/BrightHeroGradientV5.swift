@@ -47,7 +47,7 @@ struct BrightHeroGradientV5: View {
                 width: Constants.columns,
                 height: palette.rows.count,
                 points: points(for: palette, at: reduceMotion ? 0 : context.date.timeIntervalSinceReferenceDate),
-                colors: palette.rows.flatMap(\.colors),
+                colors: palette.rows.flatMap { Self.widen($0.colors) },
                 smoothsColors: true
             )
         }
@@ -72,27 +72,35 @@ struct BrightHeroGradientV5: View {
         palette.rows.enumerated().flatMap { index, row -> [SIMD2<Float>] in
             let isEdge = index == 0 || index == palette.rows.count - 1
             let phase = time * Constants.speed + Double(index) * Constants.rowPhase
-            let lift = isEdge ? 0 : Float(sin(phase) * Constants.lift)
-            let tilt = isEdge ? 0 : Float(cos(phase * Constants.tiltRate) * Constants.tilt)
-            let sway = isEdge ? 0 : Float(sin(phase * Constants.swayRate) * Constants.sway)
-            return [
-                SIMD2(0, row.y + lift - tilt),
-                SIMD2(0.5 + sway, row.y + lift),
-                SIMD2(1, row.y + lift + tilt),
-            ]
+            let lift = isEdge ? 0 : sin(phase) * Constants.lift
+            return (0 ..< Constants.columns).map { column in
+                let x = Double(column) / Double(Constants.columns - 1)
+                guard !isEdge else { return SIMD2(Float(x), row.y) }
+                let crest = x * Constants.waves * 2 * .pi - time * Constants.waveSpeed + Double(index) * Constants.rowPhase
+                let wave = sin(crest) * Constants.amplitude
+                let isSide = column == 0 || column == Constants.columns - 1
+                let sway = isSide ? 0 : cos(crest) * Constants.sway
+                return SIMD2(Float(x + sway), row.y + Float(lift + wave))
+            }
         }
     }
 
+    private static func widen(_ colors: [Color]) -> [Color] {
+        guard let first = colors.first, let last = colors.last else { return [] }
+        let middle = colors.count > 2 ? colors[1] : first.mix(with: last, by: 0.5)
+        return [first, first.mix(with: middle, by: 0.5), middle, middle.mix(with: last, by: 0.5), last]
+    }
+
     private enum Constants {
-        static let columns = 3
+        static let columns = 5
         static let frameInterval = 1.0 / 30
         static let speed = 0.22
         static let rowPhase = 0.9
-        static let lift = 0.018
-        static let tilt = 0.022
-        static let tiltRate = 0.7
-        static let sway = 0.09
-        static let swayRate = 0.55
+        static let lift = 0.012
+        static let waves = 0.9
+        static let waveSpeed = 0.7
+        static let amplitude = 0.032
+        static let sway = 0.04
     }
 }
 

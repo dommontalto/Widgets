@@ -288,8 +288,6 @@ struct LighthouseMenuView: View {
                 Constants.newChatTitle,
                 systemImage: "bubble.left",
                 buttonSize: .large,
-                selectedTint: .swipePagePillText,
-                selectedFill: .swipePagePillBackground,
                 onTapCallback: onNewChat
             )
         }

@@ -25,6 +25,8 @@ struct MyOrdersView: View {
     @State private var showingAddresses = false
     @State private var showingCards = false
 
+    @Environment(\.openURL) private var openURL
+
     var body: some View {
         BrightSwipePageViewV5(
             pages: Page.allCases.map(\.swipePage),
@@ -38,6 +40,14 @@ struct MyOrdersView: View {
             }
         }
         .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button {
+                    emailMissingOrder()
+                } label: {
+                    Label(Constants.missingOrderTitle, systemImage: "envelope")
+                        .labelStyle(.iconOnly)
+                }
+            }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
                     showingCards = true
@@ -91,6 +101,17 @@ struct MyOrdersView: View {
                 .frame(maxHeight: .infinity, alignment: .top)
             }
         }
+    }
+
+    private func emailMissingOrder() {
+        let subject = Constants.missingOrderTitle.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) ?? ""
+        guard let url = URL(string: "mailto:\(Constants.supportEmail)?subject=\(subject)") else { return }
+        openURL(url)
+    }
+
+    private enum Constants {
+        static let missingOrderTitle = "Missing order"
+        static let supportEmail = "hello@thebrightapp.xyz"
     }
 }
 

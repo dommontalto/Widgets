@@ -155,11 +155,11 @@ private struct BrightToastV5: View {
 
     private func island(safeArea: EdgeInsets) -> some View {
         let hasIsland = safeArea.top >= Constants.islandSafeAreaMin
-        // Lands the pill's top on the nav bar's, level with its corner buttons on
-        // every phone. Without an island it drops from just above the screen edge.
-        let drop = hasIsland
+        // Lands the pill just under the nav bar, clear of the page pills that sit in it.
+        // Without an island it drops from just above the screen edge.
+        let drop = (hasIsland
             ? (safeArea.top + Constants.islandHeight) / 2
-            : safeArea.top + Constants.islandHeight
+            : safeArea.top + Constants.islandHeight) + Constants.navBarClearance
         let offset = drop * progress
 
         return Rectangle()
@@ -417,6 +417,7 @@ private enum Constants {
     static let islandHeight: CGFloat = 33
     static let islandInset: CGFloat = 5
     static let pillHeight: CGFloat = 36
+    static let navBarClearance: CGFloat = 44 + .spacing2x
     static let orbSize: CGFloat = 28
     static let iconSize: CGFloat = 30
     static let orbExitScale: CGFloat = 0.6
