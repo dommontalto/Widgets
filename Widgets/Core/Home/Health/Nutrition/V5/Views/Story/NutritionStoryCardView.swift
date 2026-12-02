@@ -5,24 +5,6 @@
 
 import SwiftUI
 
-struct NutritionStoryCardHost: View {
-    let card: NutritionStoryCard
-    let data: NutritionStoryData
-
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @State private var reveal = 0.0
-
-    var body: some View {
-        NutritionStoryCardView(card: card, data: data, reveal: reduceMotion ? 1 : reveal)
-            .onAppear {
-                guard !reduceMotion else { return }
-                withAnimation(.brightDraw) {
-                    reveal = 1
-                }
-            }
-    }
-}
-
 struct NutritionStoryCardView: View, Animatable {
     let card: NutritionStoryCard
     let data: NutritionStoryData

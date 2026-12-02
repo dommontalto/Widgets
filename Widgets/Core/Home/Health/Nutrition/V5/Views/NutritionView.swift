@@ -97,7 +97,17 @@ struct NutritionView: View {
             NutritionMealLogsSheet()
         }
         .fullScreenCover(isPresented: $showingStory) {
-            NutritionStoryView(today: NutritionDemo.story(for: .today), week: NutritionDemo.story(for: .week))
+            let today = NutritionDemo.story(for: .today)
+            let week = NutritionDemo.story(for: .week)
+            BrightStoryV5(
+                hero: .nutrition,
+                today: today.cards,
+                week: week.cards,
+                dataID: [today.intake, week.intake],
+                shareTitle: { $0 == .today ? "My nutrition today on Bright" : "My nutrition this week on Bright" }
+            ) { card, scope, reveal in
+                NutritionStoryCardView(card: card, data: scope == .week ? week : today, reveal: reveal)
+            }
         }
     }
 
@@ -230,7 +240,7 @@ struct NutritionView: View {
                 }
             }
         } label: {
-            BrightPillButton(comparedSeries.comparisonAppearance.title, buttonSize: .small) {}
+            BrightPillButton(comparedSeries.comparisonAppearance.title, size: .body1, buttonSize: .medium) {}
                 .allowsHitTesting(false)
         }
         .brightHapticV5(.light, trigger: comparedSeries)

@@ -175,23 +175,3 @@ inline float tideRimParam(float2 pos, float2 size, float r) {
     rgb += half3((tideHash(pos * 1.91 + fract(t * 5.3)) - 0.5) * (1.6 / 255.0));
     return half4(clamp(rgb, half3(0.0), half3(1.0)), half(clamp(I, 0.0, 1.0)));
 }
-
-// The rim light's falloff and colours, spilling outwards from a card that sits `reach` inside the layer's edge.
-[[ stitchable ]] half4 brightTideCardGlow(float2 pos, half4 color, float2 size, float corner, float reach, float width,
-                                          half4 c2, half4 c3, half4 core) {
-    float outside = tideRoundBox(pos - size * 0.5, size * 0.5 - reach, corner);
-    if (outside < -1.0) { return half4(0.0); }
-    float d = max(outside, 0.0);
-
-    float band = exp(-d / width) * 0.5 + exp(-d / (width * 0.18)) * 0.3;
-    band *= 1.0 - smoothstep(reach * 0.6, reach, d);
-    float edge = exp(-d / 1.2) * 0.3;
-
-    // Weighted towards cyan the way the rim beam's second cyan pass leaves it.
-    float k = (pos.x + pos.y) / 40.0;
-    half3 col = mix(c3.rgb, c2.rgb, half(0.5 + 0.5 * sin(k)));
-    col = mix(col, c2.rgb, half(0.3 + 0.3 * smoothstep(0.62, 1.0, 0.5 + 0.5 * sin(k * 0.61 + 1.7))));
-    half3 hot = mix(core.rgb, c2.rgb, 0.35h);
-    half3 rgb = col * half(band) + hot * half(edge);
-    return half4(clamp(rgb, half3(0.0), half3(1.0)), half(clamp(band + edge, 0.0, 1.0)));
-}

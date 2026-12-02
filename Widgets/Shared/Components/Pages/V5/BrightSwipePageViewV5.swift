@@ -24,6 +24,10 @@ struct SwipePage {
 
 // Preference key used by pages that don't scroll directly (e.g. Insights)
 // to report a manually-computed under-header opacity.
+extension EnvironmentValues {
+    @Entry var brightPinnedTop: CGFloat?
+}
+
 struct ScrollBlurOpacityKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -153,6 +157,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
     // Counts page changes that came from a swipe — the ones that buzz.
     @State private var swipeTick = 0
     @State private var state = BrightSwipePageState()
+    @State private var pagerTop: CGFloat = 0
 
     init(
         pages: [SwipePage],
@@ -224,6 +229,10 @@ struct BrightSwipePageViewV5<Content: View>: View {
 
     var body: some View {
         pager
+            .environment(\.brightPinnedTop, pinnedTop)
+            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { top in
+                if pagerTop != top { pagerTop = top }
+            }
             // An overlay, not a sibling in a stack: its size must not count.
             // In a sheet shorter than the title block it is taller than the
             // pager, and as a sibling it would size the whole view, which a
@@ -314,6 +323,12 @@ struct BrightSwipePageViewV5<Content: View>: View {
 
     private var shouldShowFloatingPill: Bool {
         showInlineTabs && !pillsInToolbar
+    }
+
+    private var pinnedTop: CGFloat? {
+        guard shouldShowFloatingPill else { return nil }
+        let followRun = (fakeLargeTitle ?? "").isEmpty ? 0 : pillFollowMaxShift ?? max(0, state.titleBlockHeight - titleTopInset)
+        return pagerTop + state.titleBlockHeight - followRun + SwipePageConstants.pillHeight + .spacing2x
     }
 
     // MARK: Pager

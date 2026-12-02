@@ -17,17 +17,28 @@ enum MainDockTab: Int {
 
 struct MainDockView: View {
     @State private var selectedTab = MainDockTab.home
-    @State private var showingLighthouse = false
-    @State private var lighthousePrompt: String?
+    @State private var lighthouseRequest: LighthouseRequest?
     @State private var isMenuExpanded = false
     @State private var isInnerScreenOpen = false
     @State private var plusFrame = CGRect.zero
+    @State private var askBarFrame = CGRect.zero
 
     var body: some View {
         ZStack(alignment: .bottom) {
             tabView
             plusOverlayButton
+
+            if showsAskBar {
+                LighthouseAskBar {
+                    openLighthouse(prompt: nil, from: askBarSource)
+                } onSend: { prompt in
+                    openLighthouse(prompt: prompt, from: askBarSource)
+                }
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { askBarFrame = $0 }
+                .transition(.move(edge: .bottom).combined(with: .opacity))
+            }
         }
+        .animation(.brightEaseInOut, value: showsAskBar)
         // The plus is a tab of its own: undo the switch to it with the tab bar's
         // animations off, so it never shows.
         .onChange(of: selectedTab) { oldTab, newTab in
@@ -39,18 +50,19 @@ struct MainDockView: View {
                 }
             }
         }
-        .fullScreenCover(isPresented: $showingLighthouse) {
-            lighthouseScreen
+        // Presented by the request itself, so the cover is built from where it was opened and how,
+        // not from state it would read before that state had landed.
+        .fullScreenCover(item: $lighthouseRequest) { request in
+            lighthouseScreen(request)
         }
     }
 
     // Lighthouse at full height over the whole app.
-    private var lighthouseScreen: some View {
-        LighthouseWaveCover(source: plusFrame, onClosed: { present(false) }) { close in
-            LighthouseScreen(initialPrompt: lighthousePrompt, onClose: close)
+    private func lighthouseScreen(_ request: LighthouseRequest) -> some View {
+        LighthouseWaveCover(source: request.source, onClosed: { present(nil) }) { close in
+            LighthouseScreen(initialPrompt: request.prompt, onClose: close)
         }
         .presentationBackground(.clear)
-        .onDisappear { lighthousePrompt = nil }
     }
 
     // Laid over the system plus tab: a hold opens Lighthouse.
@@ -80,16 +92,34 @@ struct MainDockView: View {
         selectedTab == .home && (isMenuExpanded || isInnerScreenOpen)
     }
 
+    private var showsAskBar: Bool {
+        selectedTab == .home && isInnerScreenOpen
+    }
+
+    // The middle of the bar, as a square, so the wave rises from a point rather than the bar's whole width.
+    private var askBarSource: CGRect {
+        askBarFrame.insetBy(dx: max((askBarFrame.width - askBarFrame.height) / 2, 0), dy: 0)
+    }
+
     private func openLighthouse(_ action: LighthouseAction?) {
-        lighthousePrompt = action?.prompt
-        present(true)
+        openLighthouse(prompt: action?.prompt, from: plusFrame)
+    }
+
+    private func openLighthouse(prompt: String?, from source: CGRect) {
+        present(LighthouseRequest(prompt: prompt, source: source))
     }
 
     // The wave brings Lighthouse in and takes it away, so the cover itself neither slides up nor down.
-    private func present(_ isPresented: Bool) {
+    private func present(_ request: LighthouseRequest?) {
         var transaction = Transaction()
         transaction.disablesAnimations = true
-        withTransaction(transaction) { showingLighthouse = isPresented }
+        withTransaction(transaction) { lighthouseRequest = request }
+    }
+
+    private struct LighthouseRequest: Identifiable {
+        let id = UUID()
+        let prompt: String?
+        let source: CGRect
     }
 
     private var tabView: some View {

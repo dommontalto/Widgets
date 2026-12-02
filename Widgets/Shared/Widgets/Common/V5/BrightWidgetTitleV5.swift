@@ -21,6 +21,10 @@ struct BrightWidgetTitleV5<Content: View, Accessory: View>: View {
     let accessory: Accessory
     let content: Content
 
+    @Environment(\.brightPinnedTop) private var pinnedTop
+    @State private var headerHeight: CGFloat = 0
+    @State private var pinOffset: CGFloat = 0
+
     init(
         icon: Icon,
         title: String,
@@ -50,11 +54,21 @@ struct BrightWidgetTitleV5<Content: View, Accessory: View>: View {
 
                     accessory
                         .padding(.trailing, .spacing3x)
+                        .offset(y: pinOffset)
                 }
             }
             .padding(.leading, .spacing2x)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { headerHeight = $0 }
+            .zIndex(1)
 
             content
+        }
+        .onGeometryChange(for: CGFloat.self) { [pinnedTop, headerHeight] proxy in
+            guard Accessory.self != EmptyView.self, let pinnedTop else { return 0 }
+            let frame = proxy.frame(in: .global)
+            return min(max(0, pinnedTop - frame.minY), max(0, frame.height - headerHeight))
+        } action: { offset in
+            if pinOffset != offset { pinOffset = offset }
         }
     }
 

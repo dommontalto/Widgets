@@ -251,7 +251,7 @@ enum NutritionDemo {
         }
     }
 
-    static func story(for scope: NutritionStoryScope) -> NutritionStoryData {
+    static func story(for scope: BrightStoryScopeV5) -> NutritionStoryData {
         let days = scope == .today ? [today] : pastWeek
         let count = Double(max(days.count, 1))
         let carbs = days.reduce(0) { $0 + $1.carbs }

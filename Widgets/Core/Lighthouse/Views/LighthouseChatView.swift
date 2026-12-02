@@ -11,10 +11,12 @@ typealias LighthouseChatMessage = BrightChatMessage<LighthouseResponsePayload>
 
 enum LighthouseAction {
     case checkIn
+    case ask(String)
 
     var prompt: String {
         switch self {
         case .checkIn: "Check In"
+        case let .ask(question): question
         }
     }
 }

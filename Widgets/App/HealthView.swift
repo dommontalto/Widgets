@@ -52,19 +52,24 @@ struct HealthView: View {
             .background(Color.defaultBackground)
             .navigationDestination(isPresented: $showingGenome) {
                 GenomeView()
+                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
             }
             .navigationDestination(isPresented: $showingMyOrders) {
                 MyOrdersView()
+                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
             }
             .navigationDestination(item: $openedWidget) { kind in
-                switch kind {
-                case .intake, .macros, .micros, .nutrition:
-                    NutritionView()
-                default:
-                    BrightPageViewV5(title: kind.title) {
-                        EmptyView()
+                Group {
+                    switch kind {
+                    case .intake, .macros, .micros, .nutrition:
+                        NutritionView()
+                    default:
+                        BrightPageViewV5(title: kind.title) {
+                            EmptyView()
+                        }
                     }
                 }
+                .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
             }
             .onChange(of: showingGenome || showingMyOrders || openedWidget != nil) { _, isOpen in
                 isInnerScreenOpen.wrappedValue = isOpen
@@ -188,8 +193,8 @@ struct HealthView: View {
                 healthPage
             case .waypoint:
                 WaypointView(onCheckIn: { onOpenLighthouse(.checkIn) })
-            case .explore:
-                ExploreComingSoonView()
+            case .connect:
+                ConnectView { onOpenLighthouse(.ask($0)) }
             }
         }
         .background(Color.defaultBackground.ignoresSafeArea())
@@ -227,13 +232,13 @@ struct HealthView: View {
 private enum HomePage: Int, CaseIterable {
     case health
     case waypoint
-    case explore
+    case connect
 
     var title: String {
         switch self {
         case .health: "Health"
         case .waypoint: "Waypoint"
-        case .explore: "Explore"
+        case .connect: "Connect"
         }
     }
 
@@ -241,7 +246,7 @@ private enum HomePage: Int, CaseIterable {
         switch self {
         case .health: "heart.fill"
         case .waypoint: "arrow.up.forward"
-        case .explore: "map.fill"
+        case .connect: "stethoscope"
         }
     }
 }

@@ -5,27 +5,6 @@
 
 import SwiftUI
 
-enum NutritionStoryScope: String, CaseIterable, Identifiable {
-    case today
-    case week
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .today: "Today"
-        case .week: "This week"
-        }
-    }
-
-    var closing: String {
-        switch self {
-        case .today: "That's your day"
-        case .week: "That's your week"
-        }
-    }
-}
-
 enum NutritionStoryCard: Int, CaseIterable, Identifiable {
     case intake
     case balance
@@ -82,7 +61,7 @@ struct NutritionStoryData {
         var progress: Double { target > 0 ? value / target : 0 }
     }
 
-    let scope: NutritionStoryScope
+    let scope: BrightStoryScopeV5
     let dayCount: Int
     let intake: Double
     let target: Double

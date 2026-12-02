@@ -217,7 +217,7 @@ struct BrightRangeWidgetV5: View {
     }
 }
 
-private struct BrightRangePointerShape: Shape {
+struct BrightRangePointerShape: Shape {
     let pointsDown: Bool
 
     func path(in rect: CGRect) -> Path {
