@@ -23,7 +23,7 @@ struct BrightWidgetTitleV5<Content: View, Accessory: View>: View {
 
     @Environment(\.brightPinnedTop) private var pinnedTop
     @State private var headerHeight: CGFloat = 0
-    @State private var pinOffset: CGFloat = 0
+    @State private var pin = Pin()
 
     init(
         icon: Icon,
@@ -54,7 +54,8 @@ struct BrightWidgetTitleV5<Content: View, Accessory: View>: View {
 
                     accessory
                         .padding(.trailing, .spacing3x)
-                        .offset(y: pinOffset)
+                        .offset(y: pin.offset)
+                        .opacity(pin.isPinned ? .zero : .opaque)
                 }
             }
             .padding(.leading, .spacing2x)
@@ -63,13 +64,17 @@ struct BrightWidgetTitleV5<Content: View, Accessory: View>: View {
 
             content
         }
-        .onGeometryChange(for: CGFloat.self) { [pinnedTop, headerHeight] proxy in
-            guard Accessory.self != EmptyView.self, let pinnedTop else { return 0 }
+        .onGeometryChange(for: Pin.self) { [pinnedTop, headerHeight] proxy in
+            guard Accessory.self != EmptyView.self, let pinnedTop else { return Pin() }
             let frame = proxy.frame(in: .global)
-            return min(max(0, pinnedTop - frame.minY), max(0, frame.height - headerHeight))
-        } action: { offset in
-            if pinOffset != offset { pinOffset = offset }
+            let travel = max(0, frame.height - headerHeight)
+            let offset = min(max(0, pinnedTop - frame.minY), travel)
+            let isOnScreen = frame.minX >= 0 && frame.minX < .spacing5x
+            return Pin(offset: offset, isPinned: isOnScreen && offset > 0 && offset < travel, trailingX: frame.maxX - .spacing3x)
+        } action: { newPin in
+            if pin != newPin { pin = newPin }
         }
+        .preference(key: BrightPinnedAccessoryKey.self, value: pin.isPinned ? BrightPinnedAccessoryV5(view: AnyView(accessory), trailingX: pin.trailingX) : nil)
     }
 
     private var header: some View {
@@ -112,6 +117,12 @@ extension BrightWidgetTitleV5 where Accessory == EmptyView {
     ) {
         self.init(icon: icon, title: title, onTap: onTap, accessory: { EmptyView() }, content: content)
     }
+}
+
+nonisolated private struct Pin: Equatable {
+    var offset: CGFloat = 0
+    var isPinned = false
+    var trailingX: CGFloat = 0
 }
 
 // Outside the struct: a generic type cannot hold static stored properties.

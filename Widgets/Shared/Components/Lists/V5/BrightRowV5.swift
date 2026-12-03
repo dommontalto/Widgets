@@ -11,6 +11,7 @@ enum BrightRowV5Icon {
     case asset(String)
     case symbol(String, tint: Color = .textColor)
     case template(String)
+    case key(Color)
 }
 
 enum BrightRowV5Trailing {
@@ -119,7 +120,10 @@ struct BrightRowV5<Custom: View>: View {
                 .renderingMode(.template)
                 .resizable()
                 .scaledToFit()
-                .foregroundStyle(Color.textColor)
+                .foregroundStyle(Color.textColor)        case let .key(color):
+            Image(systemName: "circle")
+                .font(.standard(size: .body2, weight: .bold))
+                .foregroundStyle(color)
         }
     }
 

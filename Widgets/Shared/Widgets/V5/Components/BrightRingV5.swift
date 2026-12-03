@@ -33,9 +33,9 @@ struct BrightRingV5: View {
         // their holes still fit a label.
         var thicknessRatio: CGFloat {
             switch self {
-            case .mini, .extraSmall: 0.2
-            case .small: 0.23
-            case .medium, .large: 0.28
+            case .mini, .extraSmall: 0.23
+            case .small: 0.26
+            case .medium, .large: 0.31
             }
         }
     }
@@ -62,6 +62,14 @@ struct BrightRingV5: View {
         return ZStack {
             Circle()
                 .stroke(color.opacity(.veryLowOpacity), lineWidth: lineWidth)
+
+            Circle()
+                .stroke(color.opacity(.semiLowOpacity), lineWidth: Constants.borderWidth)
+                .padding(-lineWidth / 2)
+
+            Circle()
+                .stroke(color.opacity(.semiLowOpacity), lineWidth: Constants.borderWidth)
+                .padding(lineWidth / 2)
 
             Circle()
                 .trim(from: 0, to: filled)
@@ -115,6 +123,7 @@ struct BrightRingV5: View {
         static let lapGapRatio: CGFloat = 0.25
         static let seamOverlap = 0.004
         static let imageRatio: CGFloat = 0.27
+        static let borderWidth: CGFloat = 0.5
     }
 }
 

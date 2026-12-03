@@ -28,6 +28,18 @@ extension EnvironmentValues {
     @Entry var brightPinnedTop: CGFloat?
 }
 
+struct BrightPinnedAccessoryV5 {
+    let view: AnyView
+    let trailingX: CGFloat
+}
+
+struct BrightPinnedAccessoryKey: PreferenceKey {
+    static var defaultValue: BrightPinnedAccessoryV5? { nil }
+    static func reduce(value: inout BrightPinnedAccessoryV5?, nextValue: () -> BrightPinnedAccessoryV5?) {
+        value = nextValue() ?? value
+    }
+}
+
 struct ScrollBlurOpacityKey: PreferenceKey {
     static var defaultValue: CGFloat = 0
     static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
@@ -241,7 +253,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
             // Its own view, not a function of this one: the header reads the
             // scroll state every frame a page moves, and a read here would
             // re-run the pager, and with it every page, on each of them.
-            .overlay(alignment: .top) {
+            .overlayPreferenceValue(BrightPinnedAccessoryKey.self, alignment: .top) { pinned in
                 if shouldShowFloatingPill {
                     FloatingPillOverlay(
                         state: state,
@@ -255,6 +267,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
                         titlePillSpacing: titlePillSpacing,
                         pillFollowMaxShift: pillFollowMaxShift,
                         pillAccessory: pillAccessory,
+                        pinnedAccessory: pinned,
                         marksSelectedPill: marksSelectedPill,
                         activePage: scrollPosition ?? selectedIndex,
                         scrollPosition: scrollPosition,
@@ -322,7 +335,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
     private var pinnedTop: CGFloat? {
         guard shouldShowFloatingPill else { return nil }
         let followRun = (fakeLargeTitle ?? "").isEmpty ? 0 : pillFollowMaxShift ?? max(0, state.titleBlockHeight - titleTopInset)
-        return pagerTop + state.titleBlockHeight - followRun
+        return pagerTop + state.titleBlockHeight - followRun + .spacing1x
     }
 
     // MARK: Pager
@@ -562,6 +575,7 @@ private struct FloatingPillOverlay: View {
     let titlePillSpacing: CGFloat
     let pillFollowMaxShift: CGFloat?
     let pillAccessory: AnyView?
+    let pinnedAccessory: BrightPinnedAccessoryV5?
     let marksSelectedPill: Bool
     let activePage: Int
     let scrollPosition: Int?
@@ -620,11 +634,11 @@ private struct FloatingPillOverlay: View {
                     pages: pages,
                     marksSelectedPill: marksSelectedPill,
                     activePage: activePage,
-                    pillAccessory: pillAccessory,
+                    pillAccessory: pillAccessory ?? pinnedAccessory?.view,
                     onPillTap: onPillTap
                 )
                 .padding(.leading, .spacing3x)
-                .padding(.trailing, pillAccessory == nil ? 0 : .spacing3x)
+                .padding(.trailing, pillTrailing)
                 Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -659,6 +673,14 @@ private struct FloatingPillOverlay: View {
         .animation(.brightBouncy, value: scrollPosition)
     }
 
+}
+
+extension FloatingPillOverlay {
+    fileprivate var pillTrailing: CGFloat {
+        if pillAccessory != nil { return .spacing3x }
+        guard let pinnedAccessory else { return .spacing0x }
+        return max(.spacing0x, state.containerWidth - pinnedAccessory.trailingX)
+    }
 }
 
 private struct SwipePagePillRow: View {

@@ -217,7 +217,7 @@ struct BrightWaveWidgetV5<Accessory: View>: View {
         HStack(spacing: .spacing05x) {
             Image(systemName: delta > 0 ? "arrow.up" : "arrow.down")
                 .font(.standardSFPro(size: .subheading, weight: .regular))
-                .foregroundStyle(Color.textColor)
+                .foregroundStyle(delta > 0 ? Color.defaultGreen : Color.defaultRed)
 
             BrightText("\(Self.percent(abs(delta))) this week".uppercased(), size: .body1, color: .lightTextColor)
                 .monospacedDigit()

@@ -36,6 +36,8 @@ struct BrightRangeWidgetV5: View {
     var isOpenEnded = true
     var showsChevron = false
     var cardColor: Color = .defaultCards
+    var change: Double?
+    var changeSuffix = "today"
 
     @State private var isRevealed = false
 
@@ -53,7 +55,7 @@ struct BrightRangeWidgetV5: View {
                 header
 
                 if let subtitle {
-                    BrightText(subtitle, size: .body3, color: .lightTextColor)
+                    BrightText(subtitle, size: .body2, color: .lightTextColor)
                         .lineLimit(1)
                 }
             }
@@ -63,10 +65,10 @@ struct BrightRangeWidgetV5: View {
                     .monospacedDigit()
                     .contentTransition(.numericText())
 
-                BrightText(unit, size: .body3, color: .lightTextColor)
+                BrightText(unit, size: .body2, color: .lightTextColor)
 
                 if let detail {
-                    BrightText(detail, size: .body4, color: .lightTextColor)
+                    BrightText(detail, size: .body2, color: .lightTextColor)
                         .padding(.leading, .spacing05x)
                 }
             }
@@ -81,6 +83,11 @@ struct BrightRangeWidgetV5: View {
                     Spacer(minLength: .spacing0x)
 
                     endLabel(highLabel, systemImage: "arrow.right", isLeading: false)
+                }
+
+                if let change {
+                    changeLine(change)
+                        .padding(.top, .spacing2x)
                 }
             }
         }
@@ -105,7 +112,7 @@ struct BrightRangeWidgetV5: View {
 
             Spacer(minLength: .spacing1x)
 
-            BrightText(status, size: .body3, color: .semiLightTextColor)
+            BrightText(status, size: .body2, color: .semiLightTextColor)
                 .lineLimit(1)
 
             if tone != .neutral {
@@ -177,20 +184,32 @@ struct BrightRangeWidgetV5: View {
             .frame(width: BrightRangeWidgetConstants.pointerWidth, height: BrightRangeWidgetConstants.pointerHeight)
     }
 
+    private func changeLine(_ change: Double) -> some View {
+        HStack(spacing: .spacing05x) {
+            Image(systemName: change >= 0 ? "arrow.up" : "arrow.down")
+                .font(.standardSFPro(size: .body3, weight: .regular))
+                .foregroundStyle(change >= 0 ? Color.defaultGreen : Color.defaultRed)
+
+            BrightText("\(abs(change).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body1, color: .lightTextColor)
+                .monospacedDigit()
+        }
+        .frame(maxWidth: .infinity)
+    }
+
     private func endLabel(_ text: String, systemImage: String, isLeading: Bool) -> some View {
         HStack(spacing: .spacing05x) {
             if isOpenEnded, isLeading {
                 Image(systemName: systemImage)
-                    .font(.standard(size: .body5, weight: .regular))
+                    .font(.standard(size: .body3, weight: .regular))
                     .foregroundStyle(Color.lightTextColor)
             }
 
-            BrightText(text, size: .body4, color: .lightTextColor)
+            BrightText(text, size: .body2, color: .lightTextColor)
                 .monospacedDigit()
 
             if isOpenEnded, !isLeading {
                 Image(systemName: systemImage)
-                    .font(.standard(size: .body5, weight: .regular))
+                    .font(.standard(size: .body3, weight: .regular))
                     .foregroundStyle(Color.lightTextColor)
             }
         }

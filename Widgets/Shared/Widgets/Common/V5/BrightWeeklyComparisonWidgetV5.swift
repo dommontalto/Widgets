@@ -77,7 +77,7 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
                 BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
                     .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
 
-                BrightText(appearance.title, size: .body1)
+                BrightText(appearance.title, size: .subheading2)
                     .lineLimit(1)
                     .contentTransition(.numericText())
 
@@ -125,14 +125,14 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
             }
 
             VStack(spacing: .spacing1x) {
-                BrightText(title, size: .body2, color: isCurrent ? .textColor : .lightTextColor)
+                BrightText(title, size: .body1, color: isCurrent ? .textColor : .lightTextColor)
                     .lineLimit(1)
 
                 HStack(alignment: .firstTextBaseline, spacing: .spacing05x) {
                     BrightText(average.map(appearance.format) ?? "–", size: .standout1, color: isCurrent ? .textColor : .lightTextColor)
                         .monospacedDigit()
 
-                    BrightText("\(unit) AVG", size: .body3, color: isCurrent ? .textColor : .lightTextColor)
+                    BrightText("\(unit) AVG", size: .body2, color: isCurrent ? .textColor : .lightTextColor)
                 }
                 .lineLimit(1)
                 .minimumScaleFactor(BrightWeeklyComparisonConstants.minimumScale)
@@ -172,7 +172,7 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
                 .fill(Color.textColor.opacity(isBright ? Double.opaque : Double.semiLowOpacity))
                 .frame(width: BrightWeeklyComparisonConstants.dotSize, height: BrightWeeklyComparisonConstants.dotSize)
 
-            BrightText(slot.label, size: .body2, color: isBright ? .textColor : .textColor.opacity(.semiLowOpacity))
+            BrightText(slot.label, size: .body1, color: isBright ? .textColor : .textColor.opacity(.semiLowOpacity))
         }
     }
 
@@ -181,7 +181,7 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
         if let previousAverage, let currentAverage, previousAverage > 0 {
             let ratio = (currentAverage - previousAverage) / previousAverage
             HStack(spacing: .spacing05x) {
-                BrightText("\(abs(ratio).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body2, color: .lightTextColor)
+                BrightText("\(abs(ratio).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body1, color: .lightTextColor)
                     .monospacedDigit()
 
                 Image(systemName: ratio >= 0 ? "arrow.up" : "arrow.down")

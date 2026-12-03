@@ -51,7 +51,7 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
                 BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
                     .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
 
-                BrightText(appearance.title, size: .body1)
+                BrightText(appearance.title, size: .subheading2)
                     .lineLimit(1)
                     .contentTransition(.numericText())
 
