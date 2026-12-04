@@ -25,71 +25,151 @@ extension EnvironmentValues {
     @Entry var brightChatTopics: BrightChatTopics?
 }
 
+struct BrightChatTopicOpenKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 struct BrightSuggestionsV5: View {
     var topics: [BrightSuggestionTopic] = BrightSuggestionsDemo.topics
     var count = Constants.defaultCount
     var opensOnAppear: BrightSuggestionTopic.ID?
     var onIntroChange: ((Bool) -> Void)?
+    @Binding var openID: BrightSuggestionTopic.ID?
     let onSelect: (String) -> Void
 
     @State private var shown: [BrightSuggestionTopic.ID: [String]] = [:]
+    @State private var deals = 0
+    @State private var jiggles = 0
+    @State private var position = ScrollPosition(edge: .leading)
     @State private var hasAutoOpened = false
+    @State private var isIntro = false
 
     var body: some View {
-        ScrollView(.horizontal) {
-            HStack(spacing: .spacing1x) {
-                ForEach(topics) { topic in
-                    if topic.id == opensOnAppear, !hasAutoOpened {
-                        tag(for: topic)
-                            .overlay {
-                                BrightSuggestionMenuButton(prompts: prompts(in: topic), onSelect: onSelect) {
-                                    onIntroChange?(true)
-                                } onClose: {
-                                    hasAutoOpened = true
-                                    onIntroChange?(false)
-                                }
+        VStack(alignment: .leading, spacing: .spacing0x) {
+            if let topic = topics.first(where: { $0.id == openID }) {
+                cascade(for: topic)
+                    .id("\(topic.id)-\(deals)")
+                    .transition(.opacity)
+            }
+
+            ScrollView(.horizontal) {
+                HStack(spacing: .spacing4x) {
+                    ForEach(topics.filter { openID == nil || openID == $0.id }) { topic in
+                        Button {
+                            toggle(topic)
+                        } label: {
+                            HStack(spacing: .spacing1x) {
+                                Image(systemName: topic.systemImage)
+                                    .font(.standardSFPro(size: .body2, weight: .semibold))
+                                    .frame(width: Constants.iconWidth, alignment: .trailing)
+
+                                BrightText(topic.title, size: .subheading2, weight: .semibold)
                             }
-                    } else {
-                        menu(for: topic)
+                            .foregroundStyle(Color.textColor)
+                            .padding(.vertical, .spacing2x)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .keyframeAnimator(initialValue: CGFloat.zero, trigger: jiggles) { content, shift in
+                            content.offset(x: shift)
+                        } keyframes: { _ in
+                            KeyframeTrack {
+                                LinearKeyframe(.zero, duration: Constants.jiggleDelay)
+                                CubicKeyframe(-Constants.jiggleShift, duration: Constants.jiggleStep)
+                                CubicKeyframe(.zero, duration: Constants.jiggleStep)
+                            }
+                        }
+                        .transition(.opacity.combined(with: .scale))
                     }
                 }
+                .padding(.leading, .spacing4x - .spacing3x)
             }
+            .scrollPosition($position)
+            .scrollIndicators(.hidden)
+            .contentMargins(.horizontal, .spacing3x, for: .scrollContent)
+            .brightHorizontalBlurV5()
         }
-        .scrollIndicators(.hidden)
-        .contentMargins(.horizontal, .spacing3x, for: .scrollContent)
-        .brightHorizontalBlurV5()
+        .animation(.brightSnappy, value: openID)
+        .brightHapticV5(.light, trigger: openID)
         .onAppear {
             for topic in topics where shown[topic.id] == nil {
                 deal(from: topic)
             }
         }
+        .task {
+            guard let opensOnAppear, !hasAutoOpened else { return }
+            try? await Task.sleep(for: .seconds(Constants.openDelay))
+            guard !Task.isCancelled, openID == nil else { return }
+            hasAutoOpened = true
+            isIntro = true
+            onIntroChange?(true)
+            openID = opensOnAppear
+        }
+        .onChange(of: openID) {
+            guard isIntro, openID != opensOnAppear else { return }
+            isIntro = false
+            onIntroChange?(false)
+        }
     }
 
-    private func menu(for topic: BrightSuggestionTopic) -> some View {
-        Menu {
-            ForEach(prompts(in: topic), id: \.self) { prompt in
-                Button(prompt, systemImage: Constants.promptSymbol) {
+    private func cascade(for topic: BrightSuggestionTopic) -> some View {
+        let prompts = prompts(in: topic)
+        let rows = prompts.count + (topic.isFixed ? 0 : 1)
+        return VStack(alignment: .leading, spacing: .spacing0x) {
+            ForEach(Array(prompts.enumerated()), id: \.element) { index, prompt in
+                Button {
+                    openID = nil
                     onSelect(prompt)
+                } label: {
+                    row(prompt, systemImage: Constants.promptSymbol, color: .textColor)
                 }
+                .buttonStyle(.plain)
+                .modifier(BrightSuggestionRise(order: rows - 1 - index))
             }
 
             if !topic.isFixed {
-                Divider()
-
-                Button(Constants.randomiseTitle, systemImage: Constants.randomiseSymbol) {
+                Button {
                     deal(from: topic)
+                    deals += 1
+                } label: {
+                    row(Constants.randomiseTitle, systemImage: Constants.randomiseSymbol, color: .lightTextColor)
                 }
-                .menuActionDismissBehavior(.disabled)
+                .buttonStyle(.plain)
+                .modifier(BrightSuggestionRise(order: 0))
             }
-        } label: {
-            tag(for: topic)
         }
-        .menuOrder(.fixed)
+        .padding(.horizontal, .spacing4x)
+        .padding(.bottom, .spacing1x)
     }
 
-    private func tag(for topic: BrightSuggestionTopic) -> some View {
-        BrightTagV5(title: topic.title, systemImage: topic.systemImage, isSelected: true) {}
-            .allowsHitTesting(false)
+    private func row(_ title: String, systemImage: String, color: Color) -> some View {
+        HStack(spacing: .spacing1x) {
+            Image(systemName: systemImage)
+                .font(.standardSFPro(size: .body2, weight: .semibold))
+                .foregroundStyle(Color.lightTextColor)
+                .frame(width: Constants.iconWidth, alignment: .trailing)
+
+            BrightText(title, size: .subheading2, color: color)
+                .lineLimit(1)
+
+            Spacer(minLength: .spacing0x)
+        }
+        .padding(.vertical, .spacing105x)
+        .contentShape(Rectangle())
+    }
+
+    private func toggle(_ topic: BrightSuggestionTopic) {
+        if openID == topic.id {
+            openID = nil
+        } else {
+            openID = topic.id
+            jiggles += 1
+            withAnimation(.brightSnappy) { position.scrollTo(edge: .leading) }
+        }
     }
 
     private func prompts(in topic: BrightSuggestionTopic) -> [String] {
@@ -106,77 +186,39 @@ struct BrightSuggestionsV5: View {
 
     private enum Constants {
         static let defaultCount = 3
+        static let iconWidth: CGFloat = .spacing205x
+        static let openDelay: TimeInterval = 2
+        static let jiggleDelay = 0.12
+        static let jiggleStep = 0.05
+        static let jiggleShift: CGFloat = .spacing05x
         static let promptSymbol = "arrow.turn.down.right"
         static let randomiseTitle = "Randomise"
         static let randomiseSymbol = "shuffle"
     }
 }
 
-private struct BrightSuggestionMenuButton: UIViewRepresentable {
-    let prompts: [String]
-    let onSelect: (String) -> Void
-    let onOpen: () -> Void
-    let onClose: () -> Void
+private struct BrightSuggestionRise: ViewModifier {
+    let order: Int
 
-    func makeUIView(context: Context) -> MenuButton {
-        let button = MenuButton()
-        button.showsMenuAsPrimaryAction = true
-        button.menu = menu
-        button.onOpen = onOpen
-        button.onClose = onClose
-        return button
-    }
+    @State private var isShown = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func updateUIView(_ button: MenuButton, context: Context) {
-        button.menu = menu
-        button.onOpen = onOpen
-        button.onClose = onClose
-    }
-
-    private var menu: UIMenu {
-        UIMenu(children: prompts.map { prompt in
-            UIAction(title: prompt, image: UIImage(systemName: Constants.promptSymbol)) { _ in onSelect(prompt) }
-        })
-    }
-
-    final class MenuButton: UIButton {
-        var onOpen: (() -> Void)?
-        var onClose: (() -> Void)?
-        private var hasOpened = false
-        private var isAutoOpen = false
-
-        override func contextMenuInteraction(
-            _ interaction: UIContextMenuInteraction,
-            willEndFor configuration: UIContextMenuConfiguration,
-            animator: (any UIContextMenuInteractionAnimating)?
-        ) {
-            super.contextMenuInteraction(interaction, willEndFor: configuration, animator: animator)
-            guard isAutoOpen, let onClose else { return }
-            isAutoOpen = false
-            if let animator {
-                animator.addCompletion(onClose)
-            } else {
-                onClose()
+    func body(content: Content) -> some View {
+        content
+            .opacity(isShown ? .opaque : .zero)
+            .blur(radius: isShown ? .spacing0x : .spacing1x)
+            .scaleEffect(isShown || reduceMotion ? Constants.restScale : Constants.startScale, anchor: .bottomLeading)
+            .offset(y: isShown || reduceMotion ? .spacing0x : Constants.rise * CGFloat(order + 1))
+            .onAppear {
+                withAnimation(.brightSnappy.delay(Double(order) * Constants.step)) { isShown = true }
             }
-        }
-
-        override func didMoveToWindow() {
-            super.didMoveToWindow()
-            guard window != nil, !hasOpened else { return }
-            hasOpened = true
-            Task { @MainActor [weak self] in
-                try? await Task.sleep(for: .seconds(Constants.openDelay))
-                guard let self, self.window != nil else { return }
-                self.isAutoOpen = true
-                self.onOpen?()
-                self.performPrimaryAction()
-            }
-        }
     }
 
     private enum Constants {
-        static let openDelay: TimeInterval = 2
-        static let promptSymbol = "arrow.turn.down.right"
+        static let step = 0.025
+        static let rise: CGFloat = .spacing3x
+        static let restScale: CGFloat = 1
+        static let startScale: CGFloat = 0.85
     }
 }
 
@@ -246,7 +288,9 @@ enum BrightSuggestionsDemo {
 }
 
 #Preview {
-    BrightSuggestionsV5 { _ in }
+    @Previewable @State var openID: BrightSuggestionTopic.ID?
+
+    BrightSuggestionsV5(openID: $openID) { _ in }
         .padding(.vertical, .spacing3x)
         .background(Color.defaultBackground)
 }

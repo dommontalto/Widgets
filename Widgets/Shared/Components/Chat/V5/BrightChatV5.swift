@@ -122,6 +122,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
     @State private var flight = BrightSendFlight()
     @Namespace private var sendNamespace
     @State private var promptIndex = 0
+    @State private var openTopicID: BrightSuggestionTopic.ID?
     // TODO: Decide whether to delete custom prompt creation.
 //    @State private var isAddingPrompt = false
 //    @State private var newPromptText = ""
@@ -163,6 +164,13 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                         .onTapGesture { isTyping.wrappedValue = false }
                 }
             }
+            .overlay {
+                if openTopicID != nil {
+                    Color.clear
+                        .contentShape(.rect)
+                        .onTapGesture { openTopicID = nil }
+                }
+            }
             .safeAreaInset(edge: .bottom, spacing: showsInput ? .spacing1x : .spacing0x) {
                 if showsInput {
                     inputCard
@@ -172,6 +180,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             // gap — rather than stacking the sheet's bottom insets under it.
             .ignoresSafeArea(.container, edges: .bottom)
             .brightHapticV5(.light, trigger: readableCount)
+            .preference(key: BrightChatTopicOpenKey.self, value: openTopicID != nil)
             .onAppear {
                 if focusesOnAppear {
                     isTyping.wrappedValue = true
@@ -483,14 +492,16 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
 
     private var inputCard: some View {
         VStack(spacing: .spacing0x) {
-            if let topics {
+            if let topics, messages.isEmpty {
                 BrightSuggestionsV5(
                     topics: topics.topics,
                     opensOnAppear: topics.opensOnAppear,
                     onIntroChange: topics.onIntroChange,
+                    openID: $openTopicID,
                     onSelect: topics.onSelect
                 )
                 .padding(.bottom, .spacing1x)
+                .transition(.opacity)
             } else if let suggestions, !suggestions.isEmpty {
                 suggestionChips(suggestions)
                     .padding(.leading, .spacing2x)
@@ -514,6 +525,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             .padding(.horizontal, .spacing3x)
             .padding(.bottom, .spacing5x)
         }
+        .animation(.brightEaseInOut, value: messages.isEmpty)
         .coordinateSpace(.named(BrightChatSpace.input))
         .overlay(alignment: .topLeading) { sentSource }
         .disabled(isDismissDragging)

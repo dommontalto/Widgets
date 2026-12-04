@@ -1,11 +1,16 @@
 //
 //  BrightDailyComparisonWidgetV5.swift
-//  Bright
+//  Widgets
 //
 //  Created by Dom Montalto on 20/11/2026.
 //
 
 import SwiftUI
+
+struct BrightComparisonPartV5: Hashable {
+    let title: String
+    let color: Color
+}
 
 struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
     let appearance: BrightWidgetAppearanceV5
@@ -13,7 +18,13 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
     let today: Double?
     let yesterday: Double?
     let todaySubtitle: String
+    let parts: [BrightComparisonPartV5]
+    let todaySplit: Double?
+    let yesterdaySplit: Double?
+    let changeSuffix: String
     let accessory: Accessory
+
+    @State private var isGrown = false
 
     init(
         appearance: BrightWidgetAppearanceV5,
@@ -21,6 +32,10 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
         today: Double?,
         yesterday: Double?,
         todaySubtitle: String,
+        parts: [BrightComparisonPartV5] = [],
+        todaySplit: Double? = nil,
+        yesterdaySplit: Double? = nil,
+        changeSuffix: String = "today",
         @ViewBuilder accessory: () -> Accessory
     ) {
         self.appearance = appearance
@@ -28,10 +43,21 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
         self.today = today
         self.yesterday = yesterday
         self.todaySubtitle = todaySubtitle
+        self.parts = parts
+        self.todaySplit = todaySplit
+        self.yesterdaySplit = yesterdaySplit
+        self.changeSuffix = changeSuffix
         self.accessory = accessory()
     }
 
-    private var top: Double { max(today ?? 0, yesterday ?? 0, 1) }
+    private var isSplit: Bool { parts.count == 2 }
+
+    private var top: Double {
+        let peak = max(today ?? 0, yesterday ?? 0)
+        guard peak > 0 else { return 1 }
+        let step = pow(10, (log10(peak)).rounded(.down))
+        return (peak / step).rounded(.up) * step
+    }
 
     private var barStyle: LinearGradient {
         guard let colors = appearance.iconGradient, colors.count > 1 else {
@@ -47,86 +73,234 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: .spacing3x) {
-            HStack(spacing: .spacing1x) {
-                BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
-                    .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
+            VStack(alignment: .leading, spacing: .spacing1x) {
+                HStack(spacing: .spacing1x) {
+                    BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
+                        .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
 
-                BrightText(appearance.title, size: .subheading2)
+                    BrightText(appearance.title, size: .subheading2)
+                        .lineLimit(1)
+                        .contentTransition(.numericText())
+
+                    accessory
+
+                    Spacer(minLength: .spacing1x)
+
+                    if isSplit {
+                        legend
+                    }
+                }
+                .animation(.brightEaseInOut, value: appearance)
+
+                BrightText(todaySubtitle, size: .body2, color: .lightTextColor)
                     .lineLimit(1)
-                    .contentTransition(.numericText())
-
-                accessory
             }
-            .animation(.brightEaseInOut, value: appearance)
 
             VStack(alignment: .leading, spacing: .spacing4x) {
-                row(title: "Today", subtitle: todaySubtitle, value: today, isCurrent: true)
+                row(title: "Today", value: today, split: todaySplit, isCurrent: true)
 
-                row(title: "Yesterday", subtitle: nil, value: yesterday, isCurrent: false)
+                row(title: "Yesterday", value: yesterday, split: yesterdaySplit, isCurrent: false)
             }
+
+            axis
+
+            change
+                .frame(maxWidth: .infinity)
         }
         .padding(.spacing3x)
-        .padding(.bottom, .spacing2x)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .modifier(BrightCardModifierV5(color: .defaultCards))
         .animation(.brightEaseInOut, value: today)
         .animation(.brightEaseInOut, value: yesterday)
+        .onAppear(perform: grow)
+        .onChange(of: today) { grow() }
     }
 
-    private func row(title: String, subtitle: String?, value: Double?, isCurrent: Bool) -> some View {
-        VStack(alignment: .leading, spacing: .spacing1x) {
-            HStack(spacing: .spacing05x) {
-                BrightText(title, size: .body4, color: isCurrent ? .textColor : .lightTextColor)
+    private func grow() {
+        isGrown = false
+        Task { @MainActor in
+            withAnimation(.brightBouncy) { isGrown = true }
+        }
+    }
 
-                if let subtitle {
-                    BrightText(subtitle, size: .body4, color: .textColor.opacity(.semiLowOpacity))
+    private var legend: some View {
+        HStack(spacing: .spacing2x) {
+            ForEach(parts, id: \.self) { part in
+                HStack(spacing: .spacing05x) {
+                    Image(systemName: "circle")
+                        .font(.standardSFPro(size: .body2, weight: .semibold))
+                        .foregroundStyle(part.color)
+
+                    BrightText(part.title, size: .body3, color: .lightTextColor)
                 }
             }
-            .lineLimit(1)
+        }
+        .lineLimit(1)
+    }
 
-            HStack(alignment: .firstTextBaseline, spacing: .spacing05x) {
-                BrightText(value.map(appearance.format) ?? "–", size: .standout1)
-                    .monospacedDigit()
-                    .contentTransition(.numericText(value: value ?? 0))
+    private func row(title: String, value: Double?, split: Double?, isCurrent: Bool) -> some View {
+        VStack(alignment: .leading, spacing: .spacing1x) {
+            Group {
+                BrightText(title, size: .body1)
+                    .lineLimit(1)
 
-                BrightText(unit, size: .body2, color: .lightTextColor)
+                HStack(alignment: .firstTextBaseline, spacing: .spacing05x) {
+                    BrightText(value.map(appearance.format) ?? "–", size: .huge2)
+                        .monospacedDigit()
+                        .contentTransition(.numericText(value: value ?? 0))
+
+                    BrightText(unit, size: .body1, color: isCurrent ? .lightTextColor : .textColor)
+                }
             }
+            .opacity(isCurrent ? Double.opaque : Double.semiLowOpacity)
 
             GeometryReader { geometry in
-                Capsule()
-                    .fill(barStyle)
-                    .frame(width: max(geometry.size.width * (value ?? 0) / top, BrightDailyComparisonConstants.barHeight))
+                bar(value: value ?? 0, split: split, width: geometry.size.width, isCurrent: isCurrent)
             }
             .frame(height: BrightDailyComparisonConstants.barHeight)
             .opacity(value == nil ? CGFloat.zero : Double.opaque)
             .padding(.top, .spacing05x)
         }
     }
+
+    @ViewBuilder
+    private func bar(value: Double, split: Double?, width: CGFloat, isCurrent: Bool) -> some View {
+        let length = isGrown ? max(width * value / top, BrightDailyComparisonConstants.barHeight) : BrightDailyComparisonConstants.barHeight
+        if isSplit, let split, split > 0, value > split {
+            let gap = BrightDailyComparisonConstants.gap
+            let marker = BrightDailyComparisonConstants.markerWidth
+            let usable = max(length - gap * 2 - marker, .zero)
+            let secondary = max(usable * split / value, BrightDailyComparisonConstants.barHeight)
+            HStack(spacing: gap) {
+                segment(AnyShapeStyle(parts[0].color), outline: parts[0].color, isCurrent: isCurrent)
+                    .frame(width: max(usable - secondary, .zero))
+
+                Capsule()
+                    .fill(Color.textColor.opacity(isCurrent ? Double.opaque : Double.lowOpacity))
+                    .frame(width: marker, height: BrightDailyComparisonConstants.markerHeight)
+
+                segment(AnyShapeStyle(parts[1].color), outline: parts[1].color, isCurrent: isCurrent)
+                    .frame(width: secondary)
+            }
+        } else {
+            segment(isSplit ? AnyShapeStyle(parts[0].color) : AnyShapeStyle(barStyle), outline: isSplit ? parts[0].color : appearance.tint, isCurrent: isCurrent)
+                .frame(width: length)
+        }
+    }
+
+    private func segment(_ fill: AnyShapeStyle, outline: Color, isCurrent: Bool) -> some View {
+        RoundedRectangle(cornerRadius: .barCornerRadius)
+            .fill(fill)
+            .opacity(isCurrent ? Double.opaque : Double.veryLowOpacity)
+            .overlay {
+                if !isCurrent {
+                    RoundedRectangle(cornerRadius: .barCornerRadius)
+                        .strokeBorder(outline.opacity(Double.veryLowOpacity), lineWidth: BrightDailyComparisonConstants.outline)
+                }
+            }
+    }
+
+    private var axis: some View {
+        VStack(spacing: .spacing1x) {
+            GeometryReader { geometry in
+                let count = max(Int(geometry.size.width / BrightDailyComparisonConstants.dotSpacing), 2)
+                HStack(spacing: .spacing0x) {
+                    ForEach(0 ... count, id: \.self) { index in
+                        let isMajor = index == 0 || index == count / 2 || index == count
+                        Capsule()
+                            .fill(Color.textColor.opacity(isMajor ? Double.opaque : Double.semiLowOpacity))
+                            .frame(width: BrightDailyComparisonConstants.dotSize, height: isMajor ? BrightDailyComparisonConstants.majorDot : BrightDailyComparisonConstants.dotSize)
+                        if index < count {
+                            Spacer(minLength: .spacing0x)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity)
+            }
+            .frame(height: BrightDailyComparisonConstants.majorDot)
+
+            HStack {
+                BrightText("0", size: .body5, color: .semiLightTextColor)
+
+                Spacer(minLength: .spacing1x)
+
+                BrightText(appearance.format(top), size: .body5, color: .semiLightTextColor)
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: top))
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var change: some View {
+        if let today, let yesterday {
+            let difference = today - yesterday
+            HStack(spacing: .spacing05x) {
+                Image(systemName: difference >= 0 ? "arrow.up" : "arrow.down")
+                    .font(.standardSFPro(size: .body1, weight: .regular))
+                    .foregroundStyle(Color.semiLightTextColor)
+
+                BrightText("\(appearance.format(abs(difference))) \(unit.uppercased()) \(changeSuffix.uppercased())", size: .body1, color: .semiLightTextColor)
+                    .monospacedDigit()
+                    .contentTransition(.numericText(value: difference))
+            }
+            .lineLimit(1)
+            .padding(.vertical, .spacing1x)
+        }
+    }
 }
 
 extension BrightDailyComparisonWidgetV5 where Accessory == EmptyView {
-    init(appearance: BrightWidgetAppearanceV5, unit: String, today: Double?, yesterday: Double?, todaySubtitle: String) {
-        self.init(appearance: appearance, unit: unit, today: today, yesterday: yesterday, todaySubtitle: todaySubtitle) {
+    init(
+        appearance: BrightWidgetAppearanceV5,
+        unit: String,
+        today: Double?,
+        yesterday: Double?,
+        todaySubtitle: String,
+        parts: [BrightComparisonPartV5] = [],
+        todaySplit: Double? = nil,
+        yesterdaySplit: Double? = nil,
+        changeSuffix: String = "today"
+    ) {
+        self.init(
+            appearance: appearance,
+            unit: unit,
+            today: today,
+            yesterday: yesterday,
+            todaySubtitle: todaySubtitle,
+            parts: parts,
+            todaySplit: todaySplit,
+            yesterdaySplit: yesterdaySplit,
+            changeSuffix: changeSuffix
+        ) {
             EmptyView()
         }
     }
 }
 
 private enum BrightDailyComparisonConstants {
-    static let barHeight: CGFloat = .spacing105x
+    static let barHeight: CGFloat = .spacing4x
     static let tailStart = 0.8
+    static let gap: CGFloat = .spacing05x
+    static let markerWidth: CGFloat = 2
+    static let markerHeight: CGFloat = .spacing3x
+    static let outline: CGFloat = 0.5
+    static let dotSize: CGFloat = 3
+    static let majorDot: CGFloat = 7
+    static let dotSpacing: CGFloat = .spacing2x + .spacing05x
 }
 
 #Preview {
     BrightDailyComparisonWidgetV5(
-        appearance: BrightWidgetAppearanceV5(title: "Total Energy", systemImage: "flame.fill", tint: .defaultCyan, unit: "Cal", iconGradient: [.defaultOrange, .defaultCyan]),
+        appearance: BrightWidgetAppearanceV5(title: "Total energy", systemImage: "flame.fill", tint: .defaultCyan, unit: "Cal", iconGradient: [.defaultOrange, .defaultCyan]),
         unit: "Cal",
-        today: 1_532,
-        yesterday: 2_140,
-        todaySubtitle: "12 AM – Now"
-    ) {
-        BrightPillButton("Total Energy", buttonSize: .small) {}
-    }
+        today: 1_320,
+        yesterday: 1_402,
+        todaySubtitle: "Latest, 12:30 AM",
+        parts: [BrightComparisonPartV5(title: "Non-active", color: .defaultCyan), BrightComparisonPartV5(title: "Active", color: .defaultOrange)],
+        todaySplit: 180,
+        yesterdaySplit: 120
+    )
     .padding(.spacing3x)
     .frame(maxHeight: .infinity)
     .background(Color.defaultBackground)

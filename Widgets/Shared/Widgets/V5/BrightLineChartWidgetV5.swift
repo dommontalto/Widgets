@@ -504,9 +504,9 @@ struct BrightLineChartWidgetV5: View {
     // The high line is the top of the graph; the floor is rounded down a step so the
     // low never touches the bottom.
     private var domain: ClosedRange<Double> {
-        let step = Constants.domainStep
+        let step = high >= Constants.domainStep ? Constants.domainStep : max(high - low, .leastNonzeroMagnitude)
         let lower = max(((low - step) / step).rounded(.down) * step, 0)
-        return lower ... max(high, lower + 1)
+        return lower ... max(high, lower + min(step, 1))
     }
 
     private var sparklineDomain: ClosedRange<Double> {
@@ -524,7 +524,8 @@ struct BrightLineChartWidgetV5: View {
     }
 
     private func display(_ value: Double) -> String {
-        isEmpty ? .brightEmptyValue : "\(Int(value.rounded()))"
+        if isEmpty { return .brightEmptyValue }
+        return appearance.decimals == 0 ? "\(Int(value.rounded()))" : appearance.format(value)
     }
 
     private enum Constants {

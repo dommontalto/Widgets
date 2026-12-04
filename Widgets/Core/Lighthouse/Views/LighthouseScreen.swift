@@ -122,19 +122,6 @@ struct LighthouseScreen: View {
             ))
             .modifier(LighthouseTopBar { menuRow })
             .brightSoftScrollEdgesV5()
-            .overlay {
-                if isWhispering, !hasConversation {
-                    BrightPlaceholderViewV5(
-                        image: ImageNames.lighthouseWhisperV5,
-                        title: Constants.whisperTitle,
-                        subtitle: Constants.whisperSubtitle,
-                        fillsViewport: false
-                    )
-                    .allowsHitTesting(false)
-                    .transition(.opacity)
-                }
-            }
-            .animation(.brightEaseInOut, value: isWhispering)
     }
 
     // The screen's starter questions lead, ahead of the general topics. Demo questions here; the app takes the
@@ -311,7 +298,6 @@ struct LighthouseScreen: View {
             "Am I recovered enough to train?",
         ]
         static let whisperTitle = "Whisper mode"
-        static let whisperSubtitle = "This session will disappear after 1 hour.\nYou can ask discreet questions here."
         static let maxAttachments = 4
         static let modelKey = "lighthouseSelectedModel"
         static let apiKeyKey = "lighthouseApiKey"

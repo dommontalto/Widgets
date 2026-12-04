@@ -45,6 +45,7 @@ struct LighthouseChatView: View {
     var isWhispering = false
 
     @State private var messages = [LighthouseChatMessage]()
+    @State private var isTopicOpen = false
     @AppStorage("lighthouseSpeed") private var speed = LighthouseSpeed.adaptive
     @State private var customPrompts = [String]()
     @State private var replyIndex = 0
@@ -88,9 +89,12 @@ struct LighthouseChatView: View {
             }
         )
         // Shown as is: no fade or rise, so it's simply there when the tray is pulled up.
+        .onPreferenceChange(BrightChatTopicOpenKey.self) { isTopicOpen = $0 }
         .overlay {
             if messages.isEmpty, showsWelcome, !isWhispering {
                 welcome
+                    .opacity(isTopicOpen && isTyping.wrappedValue ? .zero : .opaque)
+                    .animation(.brightEaseInOut, value: isTopicOpen)
                     .allowsHitTesting(false)
                     .transition(.opacity)
             }
