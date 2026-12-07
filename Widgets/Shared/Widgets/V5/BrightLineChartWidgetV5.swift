@@ -34,6 +34,7 @@ struct BrightLineChartWidgetV5: View {
     let range: BrightWidgetRangeV5
     let size: BrightWidgetSizeV5
     let allowsSelection: Bool
+    var showsChevron = false
 
     // Worked out once here rather than on every read: the body asks for them dozens of
     // times a pass, and every frame of a held finger, over hundreds of readings.
@@ -104,6 +105,12 @@ struct BrightLineChartWidgetV5: View {
         self.average = average
     }
 
+    func chevron(_ shows: Bool = true) -> Self {
+        var widget = self
+        widget.showsChevron = shows
+        return widget
+    }
+
     private var title: String { appearance.title }
     private var systemImage: String { appearance.systemImage }
     private var tint: Color { appearance.tint }
@@ -148,6 +155,14 @@ struct BrightLineChartWidgetV5: View {
                     )
                     .matchedGeometryEffect(id: Constants.readingID, in: namespace, properties: .position)
                     .brightDebugBackgroundV5(.yellow)
+                }
+
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.standard(size: .subheading2, weight: .medium))
+                        .imageScale(.small)
+                        .foregroundStyle(Color.lightTextColor)
+                        .frame(height: .spacing4x)
                 }
             }
 
@@ -501,12 +516,11 @@ struct BrightLineChartWidgetV5: View {
         visibleSamples.last?.value ?? 0
     }
 
-    // The high line is the top of the graph; the floor is rounded down a step so the
-    // low never touches the bottom.
     private var domain: ClosedRange<Double> {
-        let step = high >= Constants.domainStep ? Constants.domainStep : max(high - low, .leastNonzeroMagnitude)
-        let lower = max(((low - step) / step).rounded(.down) * step, 0)
-        return lower ... max(high, lower + min(step, 1))
+        let swing = max(high - average, average - low) * Constants.swingHeadroom
+        let half = max(swing, abs(average) * Constants.minimumSpread, .leastNonzeroMagnitude)
+        let lower = max(average - half, 0)
+        return lower ... max(average + half, lower + .leastNonzeroMagnitude)
     }
 
     private var sparklineDomain: ClosedRange<Double> {
@@ -529,7 +543,8 @@ struct BrightLineChartWidgetV5: View {
     }
 
     private enum Constants {
-        static let domainStep: Double = 10
+        static let swingHeadroom = 1.5
+        static let minimumSpread = 0.04
         static let axisLabelWidth: CGFloat = 26
         static let lineWidth: CGFloat = 1
         static let startTickHeight: CGFloat = 7

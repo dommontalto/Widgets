@@ -45,6 +45,7 @@ struct BrightDottedLineChartWidgetV5: View {
     var note: String?
     let size: BrightWidgetSizeV5
     var allowsSelection = true
+    var showsChevron = false
     // A server's chart (Lighthouse) draws every reading in its range, not just the latest few.
     var showsEveryPoint = false
 
@@ -76,6 +77,14 @@ struct BrightDottedLineChartWidgetV5: View {
                 }
 
                 reading
+
+                if showsChevron {
+                    Image(systemName: "chevron.right")
+                        .font(.standard(size: .subheading2, weight: .medium))
+                        .imageScale(.small)
+                        .foregroundStyle(Color.lightTextColor)
+                        .frame(height: .spacing4x)
+                }
             }
 
             plotArea
@@ -206,6 +215,8 @@ struct BrightDottedLineChartWidgetV5: View {
 
             readings
                 .brightDrawRevealV5(isRevealed, following: path)
+
+            selector
         }
         .opacity(isEmpty ? .zero : .opaque)
         .brightRevealV5($isRevealed)
@@ -272,7 +283,17 @@ struct BrightDottedLineChartWidgetV5: View {
                             .frame(width: Constants.dotDiameter, height: Constants.dotDiameter)
                     }
             }
+        }
+        .chartXScale(domain: 0 ... Double(max(lastIndex, 1)))
+        .chartYScale(domain: domain)
+        .chartXAxis(.hidden)
+        .chartYAxis(.hidden)
+        .chartLegend(.hidden)
+        .modifier(SelectionModifier(isEnabled: allowsSelection, selection: selection))
+    }
 
+    private var selector: some View {
+        Chart {
             if let markedIndex, let marked = shownPoint {
                 BrightSelectorV5(x: Double(markedIndex), value: marked.value)
             }
@@ -282,7 +303,8 @@ struct BrightDottedLineChartWidgetV5: View {
         .chartXAxis(.hidden)
         .chartYAxis(.hidden)
         .chartLegend(.hidden)
-        .modifier(SelectionModifier(isEnabled: allowsSelection, selection: selection))
+        .opacity(isRevealed ? .opaque : .zero)
+        .allowsHitTesting(false)
     }
 
     private func axisLabel(_ value: Double) -> some View {

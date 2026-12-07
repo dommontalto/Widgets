@@ -8,6 +8,7 @@ import SwiftUI
 struct BrightHeroGradientV5: View {
     enum Style: CaseIterable {
         case activity
+        case dna
         case exercise
         case heart
         case hydration
@@ -16,11 +17,13 @@ struct BrightHeroGradientV5: View {
         case menstrual
         case nutrition
         case sleep
+        case vault
         case weight
 
         fileprivate var palette: BrightHeroPalette {
             switch self {
             case .activity: .activity
+            case .dna: .dna
             case .exercise: .exercise
             case .heart: .heart
             case .hydration: .hydration
@@ -29,6 +32,7 @@ struct BrightHeroGradientV5: View {
             case .menstrual: .menstrual
             case .nutrition: .nutrition
             case .sleep: .sleep
+            case .vault: .vault
             case .weight: .weight
             }
         }
@@ -94,13 +98,13 @@ struct BrightHeroGradientV5: View {
     private enum Constants {
         static let columns = 5
         static let frameInterval = 1.0 / 30
-        static let speed = 0.22
+        static let speed = 0.4
         static let rowPhase = 0.9
-        static let lift = 0.012
+        static let lift = 0.03
         static let waves = 0.9
-        static let waveSpeed = 0.7
-        static let amplitude = 0.032
-        static let sway = 0.04
+        static let waveSpeed = 1.1
+        static let amplitude = 0.06
+        static let sway = 0.08
     }
 }
 
@@ -120,11 +124,8 @@ private struct BrightHeroPalette {
     }
 
     private static func dusk(_ red: Double, _ green: Double, _ blue: Double) -> Color {
-        let lift = { (channel: Double) in channel + (1 - channel) * lightModeLift }
-        return Color(light: Color(red: lift(red), green: lift(green), blue: lift(blue)), dark: Color(red: red, green: green, blue: blue))
+        Color(red: red, green: green, blue: blue)
     }
-
-    private static let lightModeLift = 0.5
 
     static let activity = Palette(rows: [
         Row(y: 0, colors: [tone(0.99, 0.66, 0.96, 0.31), tone(1.00, 0.30, 0.19, 0.27), tone(0.78, 0.63, 1.00, 0.35)]),
@@ -133,6 +134,15 @@ private struct BrightHeroPalette {
         Row(y: 0.5, colors: [tone(0.97, 0.67, 1.00, 0.45), tone(1.00, 0.62, 0.58, 0.78), tone(0.95, 0.66, 1.00, 0.46)]),
         Row(y: 0.72, colors: [tone(0.45, 0.52, 1.00, 0.32), tone(0.87, 0.62, 1.00, 0.36), tone(0.46, 0.52, 1.00, 0.33)]),
         Row(y: 1.0, colors: [tone(0.45, 0.52, 1.00, 0), tone(0.87, 0.62, 1.00, 0), tone(0.46, 0.52, 1.00, 0)]),
+    ])
+
+    static let dna = Palette(rows: [
+        Row(y: 0, colors: [tone(0.33, 0.47, 1.00, 0.31), tone(0.78, 0.36, 0.92, 0.27), tone(0.45, 0.72, 1.00, 0.35)]),
+        Row(y: 0.12, colors: [tone(0.40, 0.54, 1.00, 0.46), tone(0.88, 0.42, 0.90, 0.49), tone(0.52, 0.76, 1.00, 0.44)]),
+        Row(y: 0.3, colors: [tone(0.52, 0.62, 1.00, 0.62), tone(0.98, 0.55, 0.88, 0.87), tone(0.62, 0.82, 1.00, 0.62)]),
+        Row(y: 0.5, colors: [tone(0.38, 0.50, 1.00, 0.45), tone(0.92, 0.58, 0.95, 0.78), tone(0.44, 0.68, 1.00, 0.46)]),
+        Row(y: 0.72, colors: [tone(0.30, 0.42, 1.00, 0.32), tone(0.70, 0.42, 0.98, 0.36), tone(0.34, 0.58, 1.00, 0.33)]),
+        Row(y: 1.0, colors: [tone(0.30, 0.42, 1.00, 0), tone(0.70, 0.42, 0.98, 0), tone(0.34, 0.58, 1.00, 0)]),
     ])
 
     static let exercise = Palette(rows: [
@@ -198,6 +208,15 @@ private struct BrightHeroPalette {
         Row(y: 1.0, colors: [tone(0.25, 0.70, 0.80, 0), tone(0.39, 0.83, 0.77, 0), tone(0.25, 0.70, 0.80, 0)]),
     ])
 
+    static let vault = Palette(rows: [
+        Row(y: 0, colors: [tone(0.28, 0.82, 0.52, 0.31), tone(0.22, 0.78, 0.70, 0.27), tone(0.24, 0.72, 0.92, 0.35)]),
+        Row(y: 0.12, colors: [tone(0.34, 0.88, 0.58, 0.46), tone(0.28, 0.84, 0.76, 0.49), tone(0.30, 0.78, 0.96, 0.44)]),
+        Row(y: 0.3, colors: [tone(0.45, 0.94, 0.62, 0.62), tone(0.50, 0.95, 0.85, 0.87), tone(0.42, 0.86, 0.98, 0.62)]),
+        Row(y: 0.5, colors: [tone(0.30, 0.80, 0.60, 0.45), tone(0.52, 0.92, 0.88, 0.78), tone(0.30, 0.70, 0.95, 0.46)]),
+        Row(y: 0.72, colors: [tone(0.22, 0.68, 0.62, 0.32), tone(0.32, 0.78, 0.84, 0.36), tone(0.24, 0.60, 0.92, 0.33)]),
+        Row(y: 1.0, colors: [tone(0.22, 0.68, 0.62, 0), tone(0.32, 0.78, 0.84, 0), tone(0.24, 0.60, 0.92, 0)]),
+    ])
+
     static let weight = Palette(rows: [
         Row(y: 0, colors: [tone(0.71, 0.45, 0.92, 0.31), tone(0.79, 0.26, 0.94, 0.27), tone(0.71, 0.45, 0.92, 0.35)]),
         Row(y: 0.12, colors: [tone(0.87, 0.47, 0.88, 0.46), tone(0.83, 0.32, 0.98, 0.49), tone(0.87, 0.47, 0.88, 0.44)]),
@@ -209,12 +228,12 @@ private struct BrightHeroPalette {
 
     static let sleep = Palette(
         rows: [
-            Row(y: 0, colors: [dusk(0.02, 0.06, 0.19), dusk(0.03, 0.07, 0.21), dusk(0.02, 0.06, 0.19)]),
-            Row(y: 0.26, colors: [dusk(0.13, 0.22, 0.46), dusk(0.15, 0.24, 0.48), dusk(0.12, 0.20, 0.44)]),
-            Row(y: 0.46, colors: [dusk(0.47, 0.41, 0.60), dusk(0.55, 0.44, 0.60), dusk(0.42, 0.38, 0.60)]),
-            Row(y: 0.6, colors: [dusk(0.95, 0.68, 0.34), dusk(0.87, 0.48, 0.37), dusk(0.68, 0.40, 0.44)]),
-            Row(y: 0.76, colors: [dusk(0.42, 0.27, 0.31), dusk(0.38, 0.24, 0.31), dusk(0.30, 0.21, 0.30)]),
-            Row(y: 1, colors: [dusk(0.08, 0.05, 0.08), dusk(0.07, 0.05, 0.08), dusk(0.06, 0.04, 0.08)]),
+            Row(y: 0, colors: [dusk(0.18, 0.21, 0.32), dusk(0.19, 0.22, 0.34), dusk(0.18, 0.21, 0.32)]),
+            Row(y: 0.26, colors: [dusk(0.27, 0.34, 0.55), dusk(0.29, 0.36, 0.56), dusk(0.26, 0.33, 0.53)]),
+            Row(y: 0.46, colors: [dusk(0.55, 0.50, 0.66), dusk(0.62, 0.53, 0.66), dusk(0.51, 0.48, 0.66)]),
+            Row(y: 0.6, colors: [dusk(0.96, 0.73, 0.45), dusk(0.89, 0.56, 0.47), dusk(0.73, 0.50, 0.53)]),
+            Row(y: 0.76, colors: [dusk(0.51, 0.39, 0.42), dusk(0.48, 0.36, 0.42), dusk(0.41, 0.34, 0.41)]),
+            Row(y: 1, colors: [dusk(0.23, 0.20, 0.23), dusk(0.22, 0.20, 0.23), dusk(0.21, 0.19, 0.23)]),
         ],
         fadeStart: 0.62
     )

@@ -8,9 +8,13 @@
 import SwiftUI
 
 struct BrightSoftScrollEdges: ViewModifier {
+    var hidesTop = false
+
     func body(content: Content) -> some View {
         if #available(iOS 26.0, *) {
-            content.scrollEdgeEffectStyle(.soft, for: .vertical)
+            content
+                .scrollEdgeEffectStyle(.soft, for: .vertical)
+                .scrollEdgeEffectHidden(hidesTop, for: .top)
         } else {
             content
         }
@@ -18,7 +22,7 @@ struct BrightSoftScrollEdges: ViewModifier {
 }
 
 extension View {
-    func brightSoftScrollEdgesV5() -> some View {
-        modifier(BrightSoftScrollEdges())
+    func brightSoftScrollEdgesV5(hidesTop: Bool = false) -> some View {
+        modifier(BrightSoftScrollEdges(hidesTop: hidesTop))
     }
 }

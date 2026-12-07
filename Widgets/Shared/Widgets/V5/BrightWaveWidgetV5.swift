@@ -163,6 +163,8 @@ struct BrightWaveWidgetV5<Accessory: View>: View {
     private func plotBox(width: CGFloat, lineX: CGFloat) -> some View {
         let fill = LinearGradient(gradient: style.curve, startPoint: .top, endPoint: .bottom)
         return ZStack(alignment: .leading) {
+            Color.defaultBackground
+
             Color.textColor.opacity(.finalBossUltraLowOpacity)
 
             Group {

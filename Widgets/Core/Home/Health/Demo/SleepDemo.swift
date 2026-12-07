@@ -62,12 +62,13 @@ extension HealthWidgetDemoV5 {
 
     static let sleepVitalsAppearance = BrightWidgetAppearanceV5(title: "Sleep Vitals", systemImage: "moon.fill", tint: .defaultCyan)
 
-    // Last night's vitals against each one's usual range; temperature ran warm.
+    // Last night's vitals against each one's usual range; temperature ran warm, blood oxygen ran low.
     static let sleepVitals: [BrightDottedRangeChartWidgetV5.Measure] = [
         .init(label: "RHR", systemImage: "heart.fill", iconColor: .defaultRed, value: Double(sleepRestingHeartRate), normalRange: 45 ... 62, unit: "BPM"),
         .init(label: "Resp.", systemImage: "lungs.fill", iconColor: .defaultCyan, value: 14.2, normalRange: 12 ... 17, unit: "br/min", decimals: 1),
         .init(label: "Temp.", systemImage: "thermometer.variable", iconColor: .defaultOrange, value: 0.7, normalRange: -0.5 ... 0.5, unit: "°C", decimals: 1, isSigned: true),
         .init(label: "HRV", systemImage: "waveform.path.ecg.rectangle.fill", iconColor: .defaultRed, value: Double(sleepHeartRateVariability), normalRange: 30 ... 70, unit: "ms"),
+        .init(label: "SpO2", systemImage: "drop.fill", iconColor: .defaultSkyBlue, value: 92, normalRange: 95 ... 99, unit: "%"),
     ]
 
     private static let sleepStages: [(BrightSleepWidgetV5.Stage, Double)] = [

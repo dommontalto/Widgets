@@ -162,7 +162,7 @@ struct BrightWaterWidgetV5: View {
                 }
 
                 goalLine
-                    .offset(y: goalY - Constants.lineWidth / 2)
+                    .offset(y: goalY - StrokeStyle.brightDashedLineV5.lineWidth / 2)
                     .opacity(showsGoal && !isEmpty && goal > 0 ? .opaque : .zero)
 
                 levelMarker
@@ -219,10 +219,8 @@ struct BrightWaterWidgetV5: View {
 
     // The goal, a blue line between the rulers.
     private var goalLine: some View {
-        Rectangle()
-            .fill(Color.defaultBlue)
-            .frame(height: Constants.lineWidth)
-            .padding(.horizontal, Constants.rulerWidth)
+        BrightDashedLineV5(color: appearance.tint)
+            .padding(.horizontal, Constants.markerSize / 2)
     }
 
     private func arrow(pointing angle: Angle) -> some View {

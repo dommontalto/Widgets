@@ -290,7 +290,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
             .navigationTitle("")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar(navigationBarVisibility, for: .navigationBar)
-            .brightSoftScrollEdgesV5()
+            .brightSoftScrollEdgesV5(hidesTop: hero != nil)
             .brightScreenLogV5(file: file, title: fakeLargeTitle ?? "")
             .toolbar {
                 if pillsInToolbar {

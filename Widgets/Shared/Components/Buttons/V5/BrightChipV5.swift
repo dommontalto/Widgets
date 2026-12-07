@@ -21,7 +21,7 @@ struct BrightChipV5<Trailing: View>: View {
     // Background colour when not selected.
     var fill: Color = .defaultSheetModalCards
     // Selected-state colour (faint fill + stroke).
-    var accent: Color = .defaultGreen
+    var accent: Color = .swipePagePillText
     var isSelected: Bool = false
     var onTap: (() -> Void)?
     @ViewBuilder var trailing: () -> Trailing
@@ -65,7 +65,7 @@ struct BrightChipV5<Trailing: View>: View {
     }
 
     private var textColor: Color {
-        isSelected ? .textColor : tint
+        isSelected ? accent : tint
     }
 
     private var hasTrailing: Bool {
@@ -85,7 +85,7 @@ extension BrightChipV5 where Trailing == EmptyView {
         size: FontSizes = .body1,
         tint: Color = .semiLightTextColor,
         fill: Color = .defaultSheetModalCards,
-        accent: Color = .defaultGreen,
+        accent: Color = .swipePagePillText,
         isSelected: Bool = false,
         onTap: (() -> Void)? = nil
     ) {

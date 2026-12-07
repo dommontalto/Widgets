@@ -54,17 +54,16 @@ struct BrightDottedRangeChartWidgetV5: View {
 
         var title: String {
             switch self {
-            case .high: String(localized: "High")
+            case .high: String(localized: "Above")
             case .normal: String(localized: "Normal")
-            case .low: String(localized: "Low")
+            case .low: String(localized: "Below")
             }
         }
 
         var color: Color {
             switch self {
-            case .high: .defaultYellow
+            case .high, .low: .defaultCyan
             case .normal: .defaultGreen
-            case .low: .defaultCyan
             }
         }
     }
@@ -72,6 +71,7 @@ struct BrightDottedRangeChartWidgetV5: View {
     let appearance: BrightWidgetAppearanceV5
     let measures: [Measure]
     let size: BrightWidgetSizeV5
+    var subtitle: String?
     var allowsSelection = true
 
     @State private var selectedID: String?
@@ -82,17 +82,20 @@ struct BrightDottedRangeChartWidgetV5: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: isLarge ? .spacing3x : .spacing1x) {
-            if isLarge {
-                outOfRangeHeader
-            } else {
+            VStack(alignment: .leading, spacing: .spacing05x) {
                 HStack(alignment: .top, spacing: .spacing1x) {
                     header
 
                     Spacer(minLength: .spacing0x)
 
-                    if size != .small, abnormalCount > 0, !isEmpty {
+                    if size == .medium, abnormalCount > 0, !isEmpty {
                         abnormalBadge
                     }
+                }
+
+                if let subtitle {
+                    BrightText(subtitle, size: .body2, color: .lightTextColor)
+                        .lineLimit(1)
                 }
             }
 
@@ -145,28 +148,6 @@ struct BrightDottedRangeChartWidgetV5: View {
         .lineLimit(1)
     }
 
-    private var outOfRangeHeader: some View {
-        HStack(alignment: .lastTextBaseline, spacing: .spacing105x) {
-            Image(systemName: abnormalCount > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
-                .symbolRenderingMode(.palette)
-                .foregroundStyle(
-                    abnormalCount > 0 ? Level.high.color : Color.defaultCards,
-                    abnormalCount > 0 ? Level.high.color.opacity(.semiLowOpacity) : Level.normal.color
-                )
-                .font(.standard(size: .standout2, weight: .regular))
-
-            HStack(alignment: .lastTextBaseline, spacing: .spacing1x) {
-                BrightText("\(abnormalCount)", size: .huge3)
-                    .monospacedDigit()
-                    .contentTransition(.numericText())
-
-                BrightText(abnormalCount == 1 ? String(localized: "Vital out of range") : String(localized: "Vitals out of range"), size: .body1, color: .lightTextColor)
-            }
-        }
-        .lineLimit(1)
-        .animation(.brightEaseInOut, value: abnormalCount)
-    }
-
     private var plot: some View {
         GeometryReader { geometry in
             let layout = PlotLayout(height: geometry.size.height)
@@ -178,10 +159,11 @@ struct BrightDottedRangeChartWidgetV5: View {
                 }
 
                 ForEach(Array(measures.enumerated()), id: \.element) { index, measure in
-                    let y = isRevealed ? layout.dotY(for: measure) : layout.lineY(.low)
-                    lollipop(for: measure, from: y, to: layout.lineY(.low))
+                    let anchor = layout.lineY(.normal)
+                    let y = isRevealed ? layout.dotY(for: measure) : anchor
+                    lollipop(for: measure, from: anchor, to: y)
                         .opacity((isEmpty ? .zero : 1) * opacity(of: measure))
-                        .position(x: columnCentre(index, in: columnsWidth), y: (y + layout.lineY(.low)) / 2)
+                        .position(x: columnCentre(index, in: columnsWidth), y: (y + anchor) / 2)
                         .animation(.brightReveal.delay(Double(index) * Constants.revealStagger), value: isRevealed)
                 }
             }
@@ -204,13 +186,18 @@ struct BrightDottedRangeChartWidgetV5: View {
             .offset(y: y)
     }
 
-    private func lollipop(for measure: Measure, from top: CGFloat, to bottom: CGFloat) -> some View {
+    private func lollipop(for measure: Measure, from anchor: CGFloat, to dot: CGFloat) -> some View {
         let color = measure.level.color
         let diameter = isLarge ? Constants.largeDotDiameter : Constants.dotDiameter
-        return ZStack(alignment: .top) {
-            LinearGradient(colors: [color.opacity(.semiLowOpacity), color.opacity(.zero)], startPoint: .top, endPoint: .bottom)
-                .clipShape(.rect(cornerRadius: .barCornerRadius))
-                .padding(.top, diameter / 2)
+        let pointsDown = measure.level == .low
+        return ZStack(alignment: pointsDown ? .bottom : .top) {
+            LinearGradient(
+                colors: [color.opacity(.semiLowOpacity), color.opacity(.zero)],
+                startPoint: pointsDown ? .bottom : .top,
+                endPoint: pointsDown ? .top : .bottom
+            )
+            .clipShape(.rect(cornerRadius: .barCornerRadius))
+            .padding(pointsDown ? .bottom : .top, diameter / 2)
 
             Circle()
                 .fill(Color.defaultCards)
@@ -221,8 +208,8 @@ struct BrightDottedRangeChartWidgetV5: View {
                 .frame(width: diameter, height: diameter)
                 .shadow(color: color.opacity(.lowOpacity), radius: Constants.dotGlowRadius)
         }
-        .frame(width: diameter, height: max(bottom - top, .zero) + diameter / 2)
-        .offset(y: -diameter / 4)
+        .frame(width: diameter, height: abs(dot - anchor) + diameter / 2)
+        .offset(y: (pointsDown ? diameter : -diameter) / 4)
     }
 
     private var columns: some View {
