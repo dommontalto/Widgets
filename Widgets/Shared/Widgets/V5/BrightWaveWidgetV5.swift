@@ -41,14 +41,8 @@ struct BrightWaveWidgetV5<Accessory: View>: View {
             chart
                 .padding(.top, .spacing2x)
 
-            if let comparison {
-                if hasData {
-                    comparisonRow(comparison)
-                        .frame(maxWidth: .infinity)
-                        .padding(.top, .spacing4x)
-                }
-            } else if hasData, delta != 0 {
-                deltaRow
+            if let comparison, hasData {
+                comparisonRow(comparison)
                     .frame(maxWidth: .infinity)
                     .padding(.top, .spacing4x)
             }
@@ -70,7 +64,7 @@ struct BrightWaveWidgetV5<Accessory: View>: View {
                 BrightText(title, size: .heading, weight: .medium)
                     .lineLimit(1)
 
-                if comparison != nil, hasData, delta != 0 {
+                if hasData, delta != 0 {
                     Spacer(minLength: .spacing0x)
 
                     deltaRow

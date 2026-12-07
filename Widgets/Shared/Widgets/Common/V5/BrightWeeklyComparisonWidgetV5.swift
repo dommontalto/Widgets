@@ -82,6 +82,10 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
                     .contentTransition(.numericText())
 
                 accessory
+
+                Spacer(minLength: .spacing1x)
+
+                change
             }
             .animation(.brightEaseInOut, value: appearance)
 
@@ -90,9 +94,6 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
 
                 week(currentTitle, average: currentAverage, isCurrent: true)
             }
-
-            change
-                .frame(maxWidth: .infinity)
         }
         .padding(.spacing3x)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -181,7 +182,7 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
         if let previousAverage, let currentAverage, previousAverage > 0 {
             let ratio = (currentAverage - previousAverage) / previousAverage
             HStack(spacing: .spacing05x) {
-                BrightText("\(abs(ratio).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body1, color: .lightTextColor)
+                BrightText("\(abs(ratio).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body2, color: .lightTextColor)
                     .monospacedDigit()
 
                 Image(systemName: ratio >= 0 ? "arrow.up" : "arrow.down")

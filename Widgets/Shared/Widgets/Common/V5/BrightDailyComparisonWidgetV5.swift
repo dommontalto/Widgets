@@ -73,27 +73,33 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: .spacing3x) {
-            VStack(alignment: .leading, spacing: .spacing1x) {
-                HStack(spacing: .spacing1x) {
-                    BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
-                        .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
+            HStack(alignment: .top, spacing: .spacing1x) {
+                VStack(alignment: .leading, spacing: .spacing1x) {
+                    HStack(spacing: .spacing1x) {
+                        BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
+                            .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
 
-                    BrightText(appearance.title, size: .subheading2)
+                        BrightText(appearance.title, size: .subheading2)
+                            .lineLimit(1)
+                            .contentTransition(.numericText())
+
+                        accessory
+                    }
+                    .animation(.brightEaseInOut, value: appearance)
+
+                    BrightText(todaySubtitle, size: .body2, color: .lightTextColor)
                         .lineLimit(1)
-                        .contentTransition(.numericText())
+                }
 
-                    accessory
+                Spacer(minLength: .spacing1x)
 
-                    Spacer(minLength: .spacing1x)
-
+                VStack(alignment: .trailing, spacing: .spacing1x) {
                     if isSplit {
                         legend
                     }
-                }
-                .animation(.brightEaseInOut, value: appearance)
 
-                BrightText(todaySubtitle, size: .body2, color: .lightTextColor)
-                    .lineLimit(1)
+                    change
+                }
             }
 
             VStack(alignment: .leading, spacing: .spacing4x) {
@@ -103,9 +109,6 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
             }
 
             axis
-
-            change
-                .frame(maxWidth: .infinity)
         }
         .padding(.spacing3x)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -237,15 +240,14 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
             let difference = today - yesterday
             HStack(spacing: .spacing05x) {
                 Image(systemName: difference >= 0 ? "arrow.up" : "arrow.down")
-                    .font(.standardSFPro(size: .body1, weight: .regular))
+                    .font(.standardSFPro(size: .body2, weight: .regular))
                     .foregroundStyle(Color.semiLightTextColor)
 
-                BrightText("\(appearance.format(abs(difference))) \(unit.uppercased()) \(changeSuffix.uppercased())", size: .body1, color: .semiLightTextColor)
+                BrightText("\(appearance.format(abs(difference))) \(unit.uppercased()) \(changeSuffix.uppercased())", size: .body2, color: .semiLightTextColor)
                     .monospacedDigit()
                     .contentTransition(.numericText(value: difference))
             }
             .lineLimit(1)
-            .padding(.vertical, .spacing1x)
         }
     }
 }

@@ -54,9 +54,19 @@ struct BrightRangeWidgetV5: View {
             VStack(alignment: .leading, spacing: .spacing05x) {
                 header
 
-                if let subtitle {
-                    BrightText(subtitle, size: .body2, color: .lightTextColor)
-                        .lineLimit(1)
+                if subtitle != nil || change != nil {
+                    HStack(spacing: .spacing1x) {
+                        if let subtitle {
+                            BrightText(subtitle, size: .body2, color: .lightTextColor)
+                                .lineLimit(1)
+                        }
+
+                        Spacer(minLength: .spacing0x)
+
+                        if let change {
+                            changeLine(change)
+                        }
+                    }
                 }
             }
 
@@ -83,11 +93,6 @@ struct BrightRangeWidgetV5: View {
                     Spacer(minLength: .spacing0x)
 
                     endLabel(highLabel, systemImage: "arrow.right", isLeading: false)
-                }
-
-                if let change {
-                    changeLine(change)
-                        .padding(.top, .spacing2x)
                 }
             }
         }
@@ -190,10 +195,10 @@ struct BrightRangeWidgetV5: View {
                 .font(.standardSFPro(size: .body3, weight: .regular))
                 .foregroundStyle(change >= 0 ? Color.defaultGreen : Color.defaultRed)
 
-            BrightText("\(abs(change).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body1, color: .lightTextColor)
+            BrightText("\(abs(change).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body2, color: .lightTextColor)
                 .monospacedDigit()
         }
-        .frame(maxWidth: .infinity)
+        .lineLimit(1)
     }
 
     private func endLabel(_ text: String, systemImage: String, isLeading: Bool) -> some View {
