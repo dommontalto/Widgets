@@ -132,9 +132,9 @@ struct NutritionView: View {
             position: value,
             range: 0 ... top,
             zones: [
-                BrightRangeZoneV5(upperBound: target, color: .defaultCyan),
-                BrightRangeZoneV5(upperBound: upper, color: .defaultGreen),
-                BrightRangeZoneV5(upperBound: top, color: .defaultYellow),
+                BrightBarV5.Zone(upperBound: target, color: .defaultCyan),
+                BrightBarV5.Zone(upperBound: upper, color: .defaultGreen),
+                BrightBarV5.Zone(upperBound: top, color: .defaultYellow),
             ],
             lowLabel: "0",
             highLabel: format(top),
@@ -179,8 +179,7 @@ struct NutritionView: View {
                 BrightWidgetTitleV5(icon: .symbol("chart.pie"), title: "Macro summary") {
                     NutritionMacroSummaryWidgetV5(
                         subtitle: NutritionDemo.todaySubtitle,
-                        macros: NutritionDemo.summaryMacros,
-                        contributors: NutritionDemo.summaryContributors
+                        macros: NutritionDemo.summaryMacros
                     )
                 }
             case .micros:

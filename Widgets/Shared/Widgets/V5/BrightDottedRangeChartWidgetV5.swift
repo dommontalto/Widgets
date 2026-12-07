@@ -8,11 +8,6 @@
 import Charts
 import SwiftUI
 
-// A dot for each measure against its own normal range: the middle band is normal, the
-// bands above and below are out of it. Each measure sits in its own column over its icon.
-// Small and medium; medium names each column and counts what's out of range.
-//
-// Holding a column picks it out and rolls its name over to its reading.
 struct BrightDottedRangeChartWidgetV5: View {
     struct Measure: Identifiable, Hashable {
         let label: String
@@ -22,18 +17,24 @@ struct BrightDottedRangeChartWidgetV5: View {
         let normalRange: ClosedRange<Double>
         var unit: String?
         var decimals = 0
-        // Leads with "+" when above zero, for readings that are a deviation.
         var isSigned = false
 
         var id: String { label }
 
         var isAbnormal: Bool {
-            !normalRange.contains(value)
+            level != .normal
         }
 
-        var band: Band {
-            if value > normalRange.upperBound { return .upper }
-            if value < normalRange.lowerBound { return .lower }
+        var outside: Double {
+            let span = max(normalRange.upperBound - normalRange.lowerBound, .leastNonzeroMagnitude)
+            if value > normalRange.upperBound { return (value - normalRange.upperBound) / span }
+            if value < normalRange.lowerBound { return (normalRange.lowerBound - value) / span }
+            return 0
+        }
+
+        var level: Level {
+            if value > normalRange.upperBound { return .high }
+            if value < normalRange.lowerBound { return .low }
             return .normal
         }
 
@@ -44,10 +45,28 @@ struct BrightDottedRangeChartWidgetV5: View {
         }
     }
 
-    enum Band {
-        case upper
+    enum Level: CaseIterable {
+        case high
         case normal
-        case lower
+        case low
+
+        static let fullShare = 0.5
+
+        var title: String {
+            switch self {
+            case .high: String(localized: "High")
+            case .normal: String(localized: "Normal")
+            case .low: String(localized: "Low")
+            }
+        }
+
+        var color: Color {
+            switch self {
+            case .high: .defaultYellow
+            case .normal: .defaultGreen
+            case .low: .defaultCyan
+            }
+        }
     }
 
     let appearance: BrightWidgetAppearanceV5
@@ -56,34 +75,38 @@ struct BrightDottedRangeChartWidgetV5: View {
     var allowsSelection = true
 
     @State private var selectedID: String?
-    // The dots rise from the floor to their readings the first time the widget shows.
     @State private var isRevealed = false
     @Environment(\.brightWidgetIsEmpty) private var isEmpty
 
+    private var isLarge: Bool { size == .large }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: .spacing1x) {
-            HStack(alignment: .top, spacing: .spacing1x) {
-                header
+        VStack(alignment: .leading, spacing: isLarge ? .spacing3x : .spacing1x) {
+            if isLarge {
+                outOfRangeHeader
+            } else {
+                HStack(alignment: .top, spacing: .spacing1x) {
+                    header
 
-                Spacer(minLength: .spacing0x)
+                    Spacer(minLength: .spacing0x)
 
-                if size != .small, abnormalCount > 0, !isEmpty {
-                    abnormalBadge
+                    if size != .small, abnormalCount > 0, !isEmpty {
+                        abnormalBadge
+                    }
                 }
             }
 
-            VStack(spacing: .spacing05x) {
-                bands
-                    .overlay { dots.opacity(isEmpty ? .zero : .opaque) }
-                    .overlay { touchLayer }
-                    .frame(maxHeight: .infinity)
+            VStack(spacing: isLarge ? .spacing2x : .spacing05x) {
+                plot
+                    .frame(minHeight: isLarge ? Constants.largePlotHeight : nil, maxHeight: .infinity)
 
                 columns
+                    .padding(.trailing, isLarge ? Constants.labelWidth : .zero)
             }
         }
-        .padding(.spacing205x)
+        .padding(.spacing3x)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .modifier(BrightCardModifierV5(color: .defaultHomeCards))
+        .modifier(BrightCardModifierV5(color: .defaultCards))
         .onChange(of: allowsSelection) { _, allows in
             if !allows {
                 selectedID = nil
@@ -93,13 +116,10 @@ struct BrightDottedRangeChartWidgetV5: View {
         .brightRevealV5($isRevealed)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(
-            "\(appearance.title), " + measures.map { "\($0.label) \($0.reading)\($0.isAbnormal ? ", abnormal" : "")" }.joined(separator: ", ")
+            "\(appearance.title), " + measures.map { "\($0.label) \($0.reading), \($0.level.title)" }.joined(separator: ", ")
         )
     }
 
-    // MARK: - Header
-
-    // Small has no names under its icons, so holding rolls the title over to the reading.
     private var header: some View {
         HStack(spacing: .spacing05x) {
             Image(systemName: appearance.systemImage)
@@ -115,98 +135,109 @@ struct BrightDottedRangeChartWidgetV5: View {
 
     private var abnormalBadge: some View {
         HStack(spacing: .spacing05x) {
-            BrightText("\(abnormalCount) ABNORMAL", size: .body5, color: Constants.outerColor.opacity(.mediumOpacity))
+            BrightText("\(abnormalCount) OUT OF RANGE", size: .body5, color: Level.high.color.opacity(.mediumOpacity))
                 .monospacedDigit()
 
-            Image(systemName: "exclamationmark.circle.fill")
+            Image(systemName: "exclamationmark.triangle.fill")
                 .font(.standard(size: .subheading, weight: .regular))
-                .foregroundStyle(Constants.outerColor)
+                .foregroundStyle(Level.high.color)
         }
         .lineLimit(1)
     }
 
-    // MARK: - Bands
+    private var outOfRangeHeader: some View {
+        HStack(alignment: .lastTextBaseline, spacing: .spacing105x) {
+            Image(systemName: abnormalCount > 0 ? "exclamationmark.triangle.fill" : "checkmark.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(
+                    abnormalCount > 0 ? Level.high.color : Color.defaultCards,
+                    abnormalCount > 0 ? Level.high.color.opacity(.semiLowOpacity) : Level.normal.color
+                )
+                .font(.standard(size: .standout2, weight: .regular))
 
-    // Out of range above, normal, out of range below, each washing down from a line
-    // along its top. Holding a column leaves only the band its dot sits in.
-    private var bands: some View {
+            HStack(alignment: .lastTextBaseline, spacing: .spacing1x) {
+                BrightText("\(abnormalCount)", size: .huge3)
+                    .monospacedDigit()
+                    .contentTransition(.numericText())
+
+                BrightText(abnormalCount == 1 ? String(localized: "Vital out of range") : String(localized: "Vitals out of range"), size: .body1, color: .lightTextColor)
+            }
+        }
+        .lineLimit(1)
+        .animation(.brightEaseInOut, value: abnormalCount)
+    }
+
+    private var plot: some View {
         GeometryReader { geometry in
-            let layout = BandLayout(height: geometry.size.height)
+            let layout = PlotLayout(height: geometry.size.height)
+            let columnsWidth = max(geometry.size.width - (isLarge ? Constants.labelWidth : .zero), .zero)
 
             ZStack(alignment: .topLeading) {
-                band(Constants.outerColor, top: layout.upperTop, height: layout.outerHeight)
-                    .opacity(opacity(of: .upper))
-                band(Color.defaultCyan, top: layout.normalTop, height: layout.normalHeight)
-                    .opacity(opacity(of: .normal))
-                band(Constants.outerColor, top: layout.lowerTop, height: layout.outerHeight)
-                    .opacity(opacity(of: .lower))
+                ForEach(Level.allCases, id: \.self) { level in
+                    line(level, y: layout.lineY(level), width: geometry.size.width)
+                }
+
+                ForEach(Array(measures.enumerated()), id: \.element) { index, measure in
+                    let y = isRevealed ? layout.dotY(for: measure) : layout.lineY(.low)
+                    lollipop(for: measure, from: y, to: layout.lineY(.low))
+                        .opacity((isEmpty ? .zero : 1) * opacity(of: measure))
+                        .position(x: columnCentre(index, in: columnsWidth), y: (y + layout.lineY(.low)) / 2)
+                        .animation(.brightReveal.delay(Double(index) * Constants.revealStagger), value: isRevealed)
+                }
             }
-            .frame(width: geometry.size.width, height: geometry.size.height, alignment: .topLeading)
+            .overlay { touchLayer.padding(.trailing, isLarge ? Constants.labelWidth : .zero) }
         }
     }
 
-    private func band(_ color: Color, top: CGFloat, height: CGFloat) -> some View {
-        LinearGradient(colors: [color.opacity(.veryMinimalOpacity), .clear], startPoint: .top, endPoint: .bottom)
-            .frame(height: height)
-            .overlay(alignment: .top) {
-                Rectangle()
-                    .fill(color.opacity(.lowOpacity))
-                    .frame(height: Constants.lineWidth)
+    private func line(_ level: Level, y: CGFloat, width: CGFloat) -> some View {
+        Line()
+            .stroke(Color.textColor.opacity(.minimalOpacity), style: StrokeStyle(lineWidth: Constants.lineWidth, dash: Constants.dash))
+            .frame(width: width, height: Constants.lineWidth)
+            .overlay(alignment: .bottomTrailing) {
+                if isLarge {
+                    BrightText(level.title, size: .body2, color: .lightTextColor)
+                        .lineLimit(1)
+                        .fixedSize()
+                        .padding(.bottom, .spacing1x)
+                }
             }
-            .offset(y: top)
+            .offset(y: y)
     }
 
-    // MARK: - Dots
+    private func lollipop(for measure: Measure, from top: CGFloat, to bottom: CGFloat) -> some View {
+        let color = measure.level.color
+        let diameter = isLarge ? Constants.largeDotDiameter : Constants.dotDiameter
+        return ZStack(alignment: .top) {
+            LinearGradient(colors: [color.opacity(.semiLowOpacity), color.opacity(.zero)], startPoint: .top, endPoint: .bottom)
+                .clipShape(.rect(cornerRadius: .barCornerRadius))
+                .padding(.top, diameter / 2)
 
-    // Each measure's dot over its column: placed by its reading inside the normal band,
-    // or centred in the band above or below when it's out of range.
-    private var dots: some View {
-        GeometryReader { geometry in
-            let layout = BandLayout(height: geometry.size.height)
-
-            ForEach(Array(measures.enumerated()), id: \.element) { index, measure in
-                dot(for: measure)
-                    .scaleEffect(isRevealed ? 1 : 0)
-                    .opacity(opacity(of: measure))
-                    .position(
-                        x: columnCentre(index, in: geometry.size.width),
-                        y: isRevealed ? layout.y(for: measure, inset: Constants.dotDiameter) : geometry.size.height
-                    )
-                    .animation(.brightReveal.delay(Double(index) * Constants.revealStagger), value: isRevealed)
-            }
+            Circle()
+                .fill(Color.defaultCards)
+                .overlay {
+                    Circle()
+                        .strokeBorder(color, lineWidth: diameter * Constants.ringShare)
+                }
+                .frame(width: diameter, height: diameter)
+                .shadow(color: color.opacity(.lowOpacity), radius: Constants.dotGlowRadius)
         }
+        .frame(width: diameter, height: max(bottom - top, .zero) + diameter / 2)
+        .offset(y: -diameter / 4)
     }
 
-    private func dot(for measure: Measure) -> some View {
-        let color = measure.isAbnormal ? Constants.outerColor : Color.defaultCyan
-
-        return Circle()
-            .fill(Color.defaultHomeCards)
-            .overlay {
-                Circle()
-                    .strokeBorder(color, lineWidth: Constants.dotRingWidth)
-            }
-            .frame(width: Constants.dotDiameter, height: Constants.dotDiameter)
-            .shadow(color: color.opacity(.lowOpacity), radius: Constants.dotGlowRadius)
-    }
-
-    // MARK: - Columns
-
-    // Each measure's icon under its dot; medium names it below, rolling over to its reading
-    // while held.
     private var columns: some View {
         HStack(spacing: .spacing0x) {
             ForEach(measures) { measure in
-                VStack(spacing: .spacing05x) {
+                VStack(spacing: isLarge ? .spacing1x : .spacing05x) {
                     Image(systemName: measure.systemImage)
-                        .font(.standard(size: .body1, weight: .regular))
+                        .font(.standard(size: isLarge ? .subheading1 : .body1, weight: .regular))
                         .foregroundStyle(measure.iconColor)
-                        .frame(height: Constants.iconHeight)
+                        .frame(height: isLarge ? Constants.largeIconHeight : Constants.iconHeight)
 
                     if size != .small {
                         BrightText(
                             selectedID == measure.id ? measure.reading : measure.label,
-                            size: .body3,
+                            size: isLarge ? .body2 : .body3,
                             color: selectedID == measure.id ? .textColor : .lightTextColor
                         )
                         .monospacedDigit()
@@ -220,8 +251,6 @@ struct BrightDottedRangeChartWidgetV5: View {
         }
     }
 
-    // MARK: - Values
-
     private var selectedMeasure: Measure? {
         measures.first { $0.id == selectedID }
     }
@@ -234,68 +263,76 @@ struct BrightDottedRangeChartWidgetV5: View {
         measures.filter(\.isAbnormal).count
     }
 
-    // The held column stays bright while the rest dim.
     private func opacity(of measure: Measure) -> Double {
         selectedID == nil || selectedID == measure.id ? .opaque : .ultraLowOpacity
-    }
-
-    private func opacity(of band: Band) -> Double {
-        guard let selectedMeasure else { return .opaque }
-        return selectedMeasure.band == band ? .opaque : .ultraLowOpacity
     }
 
     private func columnCentre(_ index: Int, in width: CGFloat) -> CGFloat {
         width * (CGFloat(index) + 0.5) / CGFloat(max(measures.count, 1))
     }
 
-    // Where the three bands sit in the plot: the outer two a share of its height each,
-    // the normal one the rest.
-    private struct BandLayout {
-        let outerHeight: CGFloat
-        let normalHeight: CGFloat
-        let upperTop: CGFloat
-        let normalTop: CGFloat
-        let lowerTop: CGFloat
+    private struct PlotLayout {
+        let height: CGFloat
 
-        init(height: CGFloat) {
-            outerHeight = height * Constants.outerShare
-            normalHeight = max(height - outerHeight * 2, 0)
-            upperTop = .zero
-            normalTop = outerHeight
-            lowerTop = normalTop + normalHeight
+        func lineY(_ level: Level) -> CGFloat {
+            switch level {
+            case .high: height * Constants.highLine
+            case .normal: height * Constants.normalLine
+            case .low: height * Constants.lowLine
+            }
         }
 
-        func y(for measure: Measure, inset: CGFloat) -> CGFloat {
-            let range = measure.normalRange
-            switch measure.band {
-            case .upper: return upperTop + outerHeight / 2
-            case .lower: return lowerTop + outerHeight / 2
-            case .normal: break
+        func dotY(for measure: Measure) -> CGFloat {
+            let outside = min(measure.outside / Level.fullShare, 1)
+            switch measure.level {
+            case .high:
+                return between(lineY(.high), .zero, share: outside)
+            case .low:
+                return between(lineY(.low), lineY(.normal), share: 1 - outside)
+            case .normal:
+                let range = measure.normalRange
+                let span = range.upperBound - range.lowerBound
+                let share = span > 0 ? (measure.value - range.lowerBound) / span : 0.5
+                return between(lineY(.normal), lineY(.high), share: share)
             }
-            let span = range.upperBound - range.lowerBound
-            let share = span > 0 ? (measure.value - range.lowerBound) / span : 0.5
-            let room = max(normalHeight - inset * 2, 0)
-            return normalTop + inset + room * (1 - share)
+        }
+
+        private func between(_ bottom: CGFloat, _ top: CGFloat, share: Double) -> CGFloat {
+            let low = Constants.bandInset
+            let high = 1 - Constants.bandInset
+            return bottom - (bottom - top) * (low + (high - low) * min(max(share, 0), 1))
+        }
+    }
+
+    private struct Line: Shape {
+        func path(in rect: CGRect) -> Path {
+            var path = Path()
+            path.move(to: CGPoint(x: rect.minX, y: rect.midY))
+            path.addLine(to: CGPoint(x: rect.maxX, y: rect.midY))
+            return path
         }
     }
 
     private enum Constants {
         static let revealStagger = 0.05
-        static let outerColor = Color.defaultYellow
-        static let outerShare: CGFloat = 0.22
+        static let highLine: CGFloat = 0.3
+        static let normalLine: CGFloat = 0.62
+        static let lowLine: CGFloat = 0.94
+        static let bandInset = 0.2
         static let lineWidth: CGFloat = 1
-        static let dotDiameter: CGFloat = 8
-        static let dotRingWidth: CGFloat = 2
+        static let dash: [CGFloat] = [2, 3]
+        static let dotDiameter: CGFloat = 12
+        static let largeDotDiameter: CGFloat = 16
+        static let ringShare: CGFloat = 0.28
         static let dotGlowRadius: CGFloat = 3
         static let iconHeight: CGFloat = 20
+        static let largeIconHeight: CGFloat = 24
+        static let labelWidth: CGFloat = .spacing12x
+        static let largePlotHeight: CGFloat = .spacing6x * 4
     }
 }
 
 extension BrightDottedRangeChartWidgetV5 {
-    // MARK: - Holding
-
-    // An empty chart laid over the bands, so holding them uses the same gesture as the
-    // charts and the page still scrolls. Snaps to the column under the finger.
     @ViewBuilder
     private var touchLayer: some View {
         if allowsSelection, !isEmpty {
@@ -330,19 +367,24 @@ extension BrightDottedRangeChartWidgetV5 {
 #Preview {
     let appearance = BrightWidgetAppearanceV5(title: "Sleep Vitals", systemImage: "moon.fill", tint: .defaultCyan)
     let measures: [BrightDottedRangeChartWidgetV5.Measure] = [
-        .init(label: "RHR", systemImage: "heart.fill", iconColor: .defaultRed, value: 56, normalRange: 45 ... 62, unit: "BPM"),
-        .init(label: "Resp.", systemImage: "lungs.fill", iconColor: .defaultCyan, value: 14.2, normalRange: 12 ... 17, unit: "br/min", decimals: 1),
-        .init(label: "Temp.", systemImage: "thermometer.variable", iconColor: .defaultOrange, value: 0.7, normalRange: -0.5 ... 0.5, unit: "°C", decimals: 1, isSigned: true),
-        .init(label: "HRV", systemImage: "waveform.path.ecg.rectangle.fill", iconColor: .defaultRed, value: 34, normalRange: 30 ... 70, unit: "ms"),
+        .init(label: "RHR", systemImage: "heart.fill", iconColor: .defaultCyan, value: 50, normalRange: 45 ... 62, unit: "BPM"),
+        .init(label: "HRV", systemImage: "waveform.path.ecg.rectangle", iconColor: .defaultRed, value: 38, normalRange: 30 ... 70, unit: "ms"),
+        .init(label: "Resp.", systemImage: "lungs.fill", iconColor: .defaultCyan, value: 15.5, normalRange: 12 ... 17, unit: "br/min", decimals: 1),
+        .init(label: "Temp.", systemImage: "thermometer.medium", iconColor: .defaultOrange, value: 0.7, normalRange: -0.5 ... 0.5, unit: "°C", decimals: 1, isSigned: true),
+        .init(label: "SpO2", systemImage: "drop.fill", iconColor: .defaultSkyBlue, value: 88, normalRange: 95 ... 100, unit: "%"),
     ]
 
-    VStack(spacing: .spacing205x) {
-        BrightDottedRangeChartWidgetV5(appearance: appearance, measures: measures, size: .medium)
-            .frame(width: 363, height: 174)
+    ScrollView {
+        VStack(spacing: .spacing205x) {
+            BrightDottedRangeChartWidgetV5(appearance: appearance, measures: measures, size: .large)
 
-        BrightDottedRangeChartWidgetV5(appearance: appearance, measures: measures, size: .small)
-            .frame(width: 174, height: 174)
+            BrightDottedRangeChartWidgetV5(appearance: appearance, measures: measures, size: .medium)
+                .frame(width: 363, height: 174)
+
+            BrightDottedRangeChartWidgetV5(appearance: appearance, measures: measures, size: .small)
+                .frame(width: 174, height: 174)
+        }
+        .padding(.spacing3x)
     }
-    .padding(.spacing205x)
     .background(Color.defaultBackground)
 }

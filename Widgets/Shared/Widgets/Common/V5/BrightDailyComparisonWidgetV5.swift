@@ -1,6 +1,6 @@
 //
 //  BrightDailyComparisonWidgetV5.swift
-//  Widgets
+//  Bright
 //
 //  Created by Dom Montalto on 20/11/2026.
 //
@@ -73,33 +73,27 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: .spacing3x) {
-            HStack(alignment: .top, spacing: .spacing1x) {
-                VStack(alignment: .leading, spacing: .spacing1x) {
-                    HStack(spacing: .spacing1x) {
-                        BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
-                            .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
+            VStack(alignment: .leading, spacing: .spacing1x) {
+                HStack(spacing: .spacing1x) {
+                    BrightWidgetIconV5(systemImage: appearance.systemImage, style: appearance.iconStyle, image: appearance.iconImage)
+                        .contentTransition(.symbolEffect(.replace.magic(fallback: .replace)))
 
-                        BrightText(appearance.title, size: .subheading2)
-                            .lineLimit(1)
-                            .contentTransition(.numericText())
-
-                        accessory
-                    }
-                    .animation(.brightEaseInOut, value: appearance)
-
-                    BrightText(todaySubtitle, size: .body2, color: .lightTextColor)
+                    BrightText(appearance.title, size: .subheading2)
                         .lineLimit(1)
-                }
+                        .contentTransition(.numericText())
 
-                Spacer(minLength: .spacing1x)
+                    accessory
 
-                VStack(alignment: .trailing, spacing: .spacing1x) {
+                    Spacer(minLength: .spacing1x)
+
                     if isSplit {
                         legend
                     }
-
-                    change
                 }
+                .animation(.brightEaseInOut, value: appearance)
+
+                BrightText(todaySubtitle, size: .body2, color: .lightTextColor)
+                    .lineLimit(1)
             }
 
             VStack(alignment: .leading, spacing: .spacing4x) {
@@ -109,6 +103,9 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
             }
 
             axis
+
+            change
+                .frame(maxWidth: .infinity)
         }
         .padding(.spacing3x)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -170,21 +167,12 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
     private func bar(value: Double, split: Double?, width: CGFloat, isCurrent: Bool) -> some View {
         let length = isGrown ? max(width * value / top, BrightDailyComparisonConstants.barHeight) : BrightDailyComparisonConstants.barHeight
         if isSplit, let split, split > 0, value > split {
-            let gap = BrightDailyComparisonConstants.gap
-            let marker = BrightDailyComparisonConstants.markerWidth
-            let usable = max(length - gap * 2 - marker, .zero)
-            let secondary = max(usable * split / value, BrightDailyComparisonConstants.barHeight)
-            HStack(spacing: gap) {
-                segment(AnyShapeStyle(parts[0].color), outline: parts[0].color, isCurrent: isCurrent)
-                    .frame(width: max(usable - secondary, .zero))
-
-                Capsule()
-                    .fill(Color.textColor.opacity(isCurrent ? Double.opaque : Double.lowOpacity))
-                    .frame(width: marker, height: BrightDailyComparisonConstants.markerHeight)
-
-                segment(AnyShapeStyle(parts[1].color), outline: parts[1].color, isCurrent: isCurrent)
-                    .frame(width: secondary)
-            }
+            BrightBarV5(
+                .split(opacity: isCurrent ? .opaque : .veryLowOpacity, dividers: true),
+                shares: [(value - split, parts[0].color), (split, parts[1].color)],
+                height: BrightDailyComparisonConstants.barHeight
+            )
+            .frame(width: length)
         } else {
             segment(isSplit ? AnyShapeStyle(parts[0].color) : AnyShapeStyle(barStyle), outline: isSplit ? parts[0].color : appearance.tint, isCurrent: isCurrent)
                 .frame(width: length)
@@ -240,14 +228,15 @@ struct BrightDailyComparisonWidgetV5<Accessory: View>: View {
             let difference = today - yesterday
             HStack(spacing: .spacing05x) {
                 Image(systemName: difference >= 0 ? "arrow.up" : "arrow.down")
-                    .font(.standardSFPro(size: .body2, weight: .regular))
+                    .font(.standardSFPro(size: .body1, weight: .regular))
                     .foregroundStyle(Color.semiLightTextColor)
 
-                BrightText("\(appearance.format(abs(difference))) \(unit.uppercased()) \(changeSuffix.uppercased())", size: .body2, color: .semiLightTextColor)
+                BrightText("\(appearance.format(abs(difference))) \(unit.uppercased()) \(changeSuffix.uppercased())", size: .body1, color: .semiLightTextColor)
                     .monospacedDigit()
                     .contentTransition(.numericText(value: difference))
             }
             .lineLimit(1)
+            .padding(.vertical, .spacing1x)
         }
     }
 }
@@ -283,9 +272,6 @@ extension BrightDailyComparisonWidgetV5 where Accessory == EmptyView {
 private enum BrightDailyComparisonConstants {
     static let barHeight: CGFloat = .spacing4x
     static let tailStart = 0.8
-    static let gap: CGFloat = .spacing05x
-    static let markerWidth: CGFloat = 2
-    static let markerHeight: CGFloat = .spacing3x
     static let outline: CGFloat = 0.5
     static let dotSize: CGFloat = 3
     static let majorDot: CGFloat = 7

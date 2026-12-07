@@ -1,5 +1,5 @@
 //
-//  BrightScoreBarV5.swift
+//  BrightScoreBarV4.swift
 //  Widgets
 //
 //  Created by Dom Montalto on 12/5/2026.
@@ -7,7 +7,7 @@
 
 import SwiftUI
 
-struct BrightScoreBarV5<Bar: View, StatusTile: View>: View {
+struct BrightScoreBarV4<Bar: View, StatusTile: View>: View {
     let scoreLabel: String
     let score: Int?
     let unit: String
@@ -80,7 +80,7 @@ struct BrightScoreBarV5<Bar: View, StatusTile: View>: View {
     }
 }
 
-struct BrightScoreGradientBarV5: View {
+struct BrightScoreGradientBarV4: View {
     let percent: Int
     var tint: Color?
     @State private var animatedScore: Double = 0

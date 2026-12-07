@@ -15,23 +15,13 @@ struct NutritionMacroSummaryWidgetV5: View {
         var status: Color?
     }
 
-    struct Contributor: Identifiable {
-        let id: String
-        let tile: String
-        let macro: String
-        let food: String
-        let time: Date
-        let grams: Double
-    }
-
     let subtitle: String
     let macros: [Macro]
-    let contributors: [Contributor]
 
     var body: some View {
         VStack(alignment: .leading, spacing: .spacing3x) {
             VStack(alignment: .leading, spacing: .spacing05x) {
-                BrightText("Today’s split", size: .body1)
+                BrightText("Macro Totals", size: .body1)
 
                 BrightText(subtitle, size: .body3, color: .lightTextColor)
             }
@@ -39,21 +29,11 @@ struct NutritionMacroSummaryWidgetV5: View {
 
             rings
 
-            if !contributors.isEmpty {
-                BrightDividerV5()
+            BrightDividerV5()
 
-                BrightText("Top contributors", size: .body1)
+            BrightText("Split", size: .body1)
 
-                VStack(spacing: .spacing2x) {
-                    ForEach(Array(contributors.enumerated()), id: \.element.id) { index, contributor in
-                        row(contributor)
-
-                        if index < contributors.count - 1 {
-                            BrightDividerV5()
-                        }
-                    }
-                }
-            }
+            split
         }
         .padding(.spacing3x)
         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -77,38 +57,39 @@ struct NutritionMacroSummaryWidgetV5: View {
         .frame(maxWidth: .infinity)
     }
 
-    private func row(_ contributor: Contributor) -> some View {
-        HStack(alignment: .lastTextBaseline, spacing: .spacing2x) {
-            VStack(alignment: .leading, spacing: .spacing105x) {
-                HStack(spacing: .spacing1x) {
-                    Image(contributor.tile)
-                        .resizable()
-                        .frame(width: Constants.tileSize, height: Constants.tileSize)
+    private var total: Double { macros.reduce(0) { $0 + max($1.value, 0) } }
 
-                    BrightText(contributor.macro, size: .body2, color: .semiLightTextColor)
-                }
+    private func share(_ macro: Macro) -> Double {
+        total > 0 ? max(macro.value, 0) / total : 1 / Double(max(macros.count, 1))
+    }
 
-                VStack(alignment: .leading, spacing: .spacing025x) {
-                    BrightText(contributor.food, size: .body3, color: .semiLightTextColor)
+    private var split: some View {
+        VStack(spacing: .spacing2x) {
+            BrightBarV5(.split(opacity: .lowOpacity, dividers: true), shares: macros.map { (share($0), $0.color) })
 
-                    BrightText(contributor.time.formatted(.brightTime), size: .body3, color: .semiLightTextColor)
+            GeometryReader { geometry in
+                HStack(spacing: .spacing0x) {
+                    ForEach(macros) { macro in
+                        HStack(alignment: .firstTextBaseline, spacing: .spacing05x) {
+                            BrightText(share(macro).formatted(.number.scale(100).precision(.fractionLength(0))), size: .standout3)
+                                .monospacedDigit()
+                                .contentTransition(.numericText())
+
+                            BrightText("%", size: .body3, color: .lightTextColor)
+                        }
+                        .lineLimit(1)
+                        .fixedSize()
+                        .frame(width: geometry.size.width * share(macro))
+                    }
                 }
             }
-            .lineLimit(1)
-
-            Spacer(minLength: .spacing0x)
-
-            HStack(alignment: .firstTextBaseline, spacing: .spacing05x) {
-                BrightText(contributor.grams.formatted(.number.precision(.fractionLength(0))), size: .standout1)
-                    .monospacedDigit()
-
-                BrightText("g", size: .body3, color: .lightTextColor)
-            }
+            .frame(height: Constants.labelHeight)
         }
+        .animation(.brightEaseInOut, value: total)
     }
 
     private enum Constants {
-        static let tileSize: CGFloat = 28
+        static let labelHeight: CGFloat = .spacing4x
         static let linkWidth: CGFloat = 1
         static let linkLength: CGFloat = .spacing5x
     }
@@ -121,10 +102,6 @@ struct NutritionMacroSummaryWidgetV5: View {
             .init(id: "carbs", title: "Carbs", value: 75, target: 222, color: .defaultCyan, status: .defaultOrange),
             .init(id: "fats", title: "Fats", value: 27, target: 74, color: .defaultYellow),
             .init(id: "protein", title: "Protein", value: 102, target: 167, color: .defaultPink, status: .defaultGreen),
-        ],
-        contributors: [
-            .init(id: "carb", tile: ImageNames.carbsTileV5, macro: "Carb", food: "Bahn Mi", time: .now, grams: 46),
-            .init(id: "fat", tile: ImageNames.fatsTileV5, macro: "Fat", food: "Avocado Toast", time: .now, grams: 18),
         ]
     )
     .padding(.spacing3x)

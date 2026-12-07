@@ -28,6 +28,7 @@ struct BrightRowV5<Custom: View>: View {
     let subtitle: String?
     let icon: BrightRowV5Icon?
     let color: Color
+    let horizontalPadding: CGFloat
     let trailing: BrightRowV5Trailing?
     let action: (() -> Void)?
     let custom: Custom
@@ -39,6 +40,7 @@ struct BrightRowV5<Custom: View>: View {
         subtitle: String? = nil,
         icon: BrightRowV5Icon? = nil,
         color: Color = .defaultCards,
+        horizontalPadding: CGFloat = .spacing3x,
         action: (() -> Void)? = nil,
         @ViewBuilder trailing custom: () -> Custom
     ) {
@@ -46,6 +48,7 @@ struct BrightRowV5<Custom: View>: View {
         self.subtitle = subtitle
         self.icon = icon
         self.color = color
+        self.horizontalPadding = horizontalPadding
         self.trailing = nil
         self.action = action
         self.custom = custom()
@@ -97,7 +100,7 @@ struct BrightRowV5<Custom: View>: View {
 
             trailingView
         }
-        .padding(.leading, .spacing3x)
+        .padding(.leading, horizontalPadding)
         .padding(.trailing, trailingPadding)
         .frame(height: Constants.height)
         .contentShape(Rectangle())
@@ -130,7 +133,7 @@ struct BrightRowV5<Custom: View>: View {
     // The tick's circle carries its own space around the glyph, so it sits
     // closer to the edge to line up optically with everything else.
     private var trailingPadding: CGFloat {
-        if case .tick = trailing { .spacing2x } else { .spacing3x }
+        if case .tick = trailing { .spacing2x } else { horizontalPadding }
     }
 
     @ViewBuilder
@@ -207,6 +210,7 @@ extension BrightRowV5 where Custom == EmptyView {
         subtitle: String? = nil,
         icon: BrightRowV5Icon? = nil,
         color: Color = .defaultCards,
+        horizontalPadding: CGFloat = .spacing3x,
         trailing: BrightRowV5Trailing = .automatic,
         action: (() -> Void)? = nil
     ) {
@@ -214,6 +218,7 @@ extension BrightRowV5 where Custom == EmptyView {
         self.subtitle = subtitle
         self.icon = icon
         self.color = color
+        self.horizontalPadding = horizontalPadding
         if case .automatic = trailing {
             self.trailing = action == nil ? BrightRowV5Trailing.none : .chevron
         } else {

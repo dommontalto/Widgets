@@ -163,18 +163,6 @@ enum NutritionDemo {
         ]
     }
 
-    static var summaryContributors: [NutritionMacroSummaryWidgetV5.Contributor] {
-        let rows: [(id: String, tile: String, title: String, grams: (Meal) -> Double)] = [
-            ("carb", ImageNames.carbsTileV5, "Carb", { $0.carbs }),
-            ("fat", ImageNames.fatsTileV5, "Fat", { $0.fats }),
-            ("protein", ImageNames.proteinTileV5, "Protein", { $0.protein }),
-        ]
-        return rows.compactMap { row in
-            guard let meal = meals.max(by: { row.grams($0) < row.grams($1) }) else { return nil }
-            return .init(id: row.id, tile: row.tile, macro: row.title, food: meal.name, time: meal.time, grams: row.grams(meal))
-        }
-    }
-
     static var summaryMicros: [NutritionMicrosWidgetV5.Micro] {
         pinnedMicros.map { .init(id: $0.id, title: $0.title, value: $0.value, target: $0.target, color: $0.tint) }
     }
