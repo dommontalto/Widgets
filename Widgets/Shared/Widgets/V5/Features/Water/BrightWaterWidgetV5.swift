@@ -29,6 +29,8 @@ struct BrightWaterWidgetV5: View {
     var week: [Double?] = []
     let size: BrightWidgetSizeV5
     var allowsSelection = true
+    // Draws the goal as a line across the tank.
+    var showsGoal = true
 
     @State private var isHolding = false
     // The tank fills from empty the first time the widget shows.
@@ -133,7 +135,8 @@ struct BrightWaterWidgetV5: View {
         GeometryReader { geometry in
             let height = geometry.size.height
             let shownLevel = isRevealed ? level : 0
-            let levelY = height * (1 - min(shownLevel / max(goal, .leastNonzeroMagnitude), 1))
+            let levelY = height * (1 - min(shownLevel / scaleTop, 1))
+            let goalY = height * (1 - min(goal / scaleTop, 1))
 
             ZStack(alignment: .topLeading) {
                 LinearGradient(colors: [appearance.tint.opacity(.veryLowOpacity), .clear], startPoint: .top, endPoint: .bottom)
@@ -144,7 +147,7 @@ struct BrightWaterWidgetV5: View {
                     ruler(alignment: .leading)
 
                     VStack(alignment: .leading, spacing: .spacing0x) {
-                        scaleLabel(compact(goal))
+                        scaleLabel(compact(scaleTop))
 
                         Spacer(minLength: .spacing0x)
 
@@ -157,6 +160,10 @@ struct BrightWaterWidgetV5: View {
 
                     ruler(alignment: .trailing)
                 }
+
+                goalLine
+                    .offset(y: goalY - Constants.lineWidth / 2)
+                    .opacity(showsGoal && !isEmpty && goal > 0 ? .opaque : .zero)
 
                 levelMarker
                     .offset(y: levelY - Constants.markerSize / 2)
@@ -210,6 +217,14 @@ struct BrightWaterWidgetV5: View {
         .padding(.horizontal, -Constants.markerSize / 2)
     }
 
+    // The goal, a blue line between the rulers.
+    private var goalLine: some View {
+        Rectangle()
+            .fill(Color.defaultBlue)
+            .frame(height: Constants.lineWidth)
+            .padding(.horizontal, Constants.rulerWidth)
+    }
+
     private func arrow(pointing angle: Angle) -> some View {
         Image(systemName: "triangle.fill")
             .font(.standard(size: .body6, weight: .regular))
@@ -225,6 +240,11 @@ struct BrightWaterWidgetV5: View {
             return 0
         }
         return isHolding ? yesterday : drinks.reduce(0) { $0 + $1.litres }
+    }
+
+    // Headroom above the goal, today and yesterday, so the level can rise past the goal line.
+    private var scaleTop: Double {
+        max(max(goal, isEmpty ? 0 : drinks.reduce(0) { $0 + $1.litres }, yesterday) * Constants.headroom, .leastNonzeroMagnitude)
     }
 
     // "2.13 L", for the total.
@@ -243,6 +263,7 @@ struct BrightWaterWidgetV5: View {
         static let tickHeight: CGFloat = 1
         static let lineWidth: CGFloat = 1
         static let markerSize: CGFloat = 14
+        static let headroom = 1.2
     }
 }
 
