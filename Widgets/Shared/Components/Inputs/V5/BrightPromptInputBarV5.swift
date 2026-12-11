@@ -168,8 +168,6 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         .animation(.brightBouncy, value: isBusy)
         .animation(.brightSnappy, value: attachments)
         .animation(.brightSnappy, value: action)
-        // Typing only moves things when the bar opens out, closes or gains a line, and those glide.
-        .animation(.brightSnappy, value: text)
         .onDisappear { dictation.stop() }
         .onChange(of: dictation.isStartRequested, initial: true) { _, isStartRequested in
             guard isStartRequested else { return }

@@ -26,6 +26,7 @@ struct MainDockView: View {
     @State private var askBarFrame = CGRect.zero
     @State private var isAskBarTyping = false
     @State private var askBarHeight = BrightPromptBarMetrics.height
+    @State private var askBarText = ""
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -34,7 +35,7 @@ struct MainDockView: View {
             plusOverlayButton
 
             if showsAskBar {
-                LighthouseAskBar(model: lighthouse.selectedModel, topics: lighthouse.suggestionTopics) {
+                LighthouseAskBar(model: lighthouse.selectedModel, topics: lighthouse.suggestionTopics, text: $askBarText) {
                     openLighthouse(prompt: nil, from: askBarSource)
                 } onAsk: { question, attachments in
                     openLighthouse(prompt: question, attachments: attachments, from: askBarSource)
@@ -46,6 +47,13 @@ struct MainDockView: View {
             }
         }
         .animation(.brightEaseInOut, value: showsAskBar)
+        // The ask bar opening out as text wraps glides from here, where the screen's size is fixed,
+        // so its bottom stays put and only its top moves.
+        .animation(.brightSnappy, value: askBarText)
+        // A fresh bar on each inner screen, as when it held its own text.
+        .onChange(of: showsAskBar) { _, shows in
+            if !shows { askBarText = "" }
+        }
         .onPreferenceChange(LighthouseAskBarTypingKey.self) { isAskBarTyping = $0 }
         .onPreferenceChange(LighthouseAskBarHeightKey.self) { askBarHeight = $0 }
         // A downward swipe anywhere pulls the keyboard down with the finger, as it does in Lighthouse.

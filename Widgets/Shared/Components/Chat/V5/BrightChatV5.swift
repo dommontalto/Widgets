@@ -202,6 +202,10 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             // The input bar hugs the true bottom edge — its own padding is the
             // gap — rather than stacking the sheet's bottom insets under it.
             .ignoresSafeArea(.container, edges: .bottom)
+            // The input bar opening out as text wraps glides from here, where the screen's size is
+            // fixed, so its bottom stays put and only its top moves; animated inside the bar, the bar
+            // itself jumped and its buttons slid back down.
+            .animation(.brightSnappy, value: draft)
             .brightHapticV5(.light, trigger: readableCount)
             .preference(key: BrightChatTopicOpenKey.self, value: openTopicID != nil)
             .onAppear {
