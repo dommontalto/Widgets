@@ -13,12 +13,12 @@ import SwiftUI
 struct LighthouseAskBar: View {
     let model: LighthouseModel
     let topics: [BrightSuggestionTopic]
-    // Held by the screen the bar sits on, which animates the bar opening out as it wraps.
+    // Held by the screen the bar sits on, which animates the bar opening out as they change.
     @Binding var text: String
+    @Binding var attachments: [BrightChatAttachment]
     let onOpen: () -> Void
     let onAsk: (String, [BrightChatAttachment]) -> Void
 
-    @State private var attachments: [BrightChatAttachment] = []
     @State private var attachmentSource: BrightChatAttachmentSource?
     @State private var showsTopics = false
     @State private var openTopicID: BrightSuggestionTopic.ID?
@@ -156,8 +156,9 @@ struct LighthouseAskBarTypingKey: PreferenceKey {
 
 #Preview {
     @Previewable @State var text = ""
+    @Previewable @State var attachments: [BrightChatAttachment] = []
 
-    LighthouseAskBar(model: .chatGPT, topics: BrightSuggestionsDemo.topics, text: $text, onOpen: {}, onAsk: { _, _ in })
+    LighthouseAskBar(model: .chatGPT, topics: BrightSuggestionsDemo.topics, text: $text, attachments: $attachments, onOpen: {}, onAsk: { _, _ in })
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(Color.defaultBackground)
 }

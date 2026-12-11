@@ -166,7 +166,6 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         .onTapGesture { isFocused.wrappedValue = true }
         .modifier(BrightGlassEffectV5(shape: .roundedRect, cornerRadius: .cardCornerRadius))
         .animation(.brightBouncy, value: isBusy)
-        .animation(.brightSnappy, value: attachments)
         .animation(.brightSnappy, value: action)
         .onDisappear { dictation.stop() }
         .onChange(of: dictation.isStartRequested, initial: true) { _, isStartRequested in

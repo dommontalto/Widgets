@@ -206,6 +206,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             // fixed, so its bottom stays put and only its top moves; animated inside the bar, the bar
             // itself jumped and its buttons slid back down.
             .animation(.brightSnappy, value: draft)
+            .animation(.brightSnappy, value: attachments.wrappedValue)
             .brightHapticV5(.light, trigger: readableCount)
             .preference(key: BrightChatTopicOpenKey.self, value: openTopicID != nil)
             .onAppear {
