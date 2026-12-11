@@ -359,33 +359,93 @@ enum LighthouseDemoReplies {
         range("today", startOfToday, calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? .now, "Today", inProgress: true)
     }
 
-    // Health widgets in random order, for a first answer to show off.
-    static func randomCharts(_ count: Int) -> [[String: Any]] {
-        let week = weeks(1)
+    // Lighthouse's own cards in random order, for a first answer to show off.
+    static func randomCards(_ count: Int) -> [[String: Any]] {
+        func card(_ type: String, _ body: [String: Any], action: String? = nil) -> [String: Any] {
+            var block: [String: Any] = ["type": "card", "card_type": type, "body": body]
+            if let action { block["actions"] = [["label": action, "style": "primary"]] }
+            return block
+        }
+        let tomorrow = (calendar.date(byAdding: .day, value: 1, to: .now) ?? .now).brightISOZoned
         let pool: [[String: Any]] = [
-            chart(id: 1, tileKind: "sleep", style: "sleepStages", range: lastNight, data: sleepData, a11y: "Sleep stages last night"),
-            chart(id: 1, tileKind: "sleep", style: "sleepVitals", range: lastNight, data: vitalsData, a11y: "Overnight vitals against their normal range"),
-            chart(id: 1, tileKind: "water", style: "waterTank", range: today, data: waterData, a11y: "Water today: 1.4 of 2.5 litres"),
-            chart(id: 1, tileKind: "weight", style: "weightLine", range: weeks(8), data: weightData, a11y: "Weight over 8 weeks"),
-            chart(id: 1, tileKind: "activity", style: "stepBars", range: week, data: stepsData, unit: "steps", a11y: "Steps each day this week"),
-            chart(id: 1, tileKind: "activity", style: "activeEnergyBars", range: week,
-                  data: dayBars([520, 610, 380, 702, 455, 980, 410]), unit: "kcal", a11y: "Active energy each day this week"),
-            chart(id: 1, tileKind: "intake", style: "intakeBars", range: week,
-                  data: dayBars([2140, 1980, 2310, 2050, 1890, 2620, 1198]), unit: "kcal", a11y: "Intake each day this week"),
-            chart(id: 1, tileKind: "heart", style: "restingHRBars", range: week,
-                  data: dayBars([56, 54, 55, 53, 57, 52, 54]), unit: "bpm", a11y: "Resting heart rate each day this week"),
-            chart(id: 1, tileKind: "water", style: "waterBars", range: week,
-                  data: dayBars([2100, 2450, 1800, 2600, 2300, 1950, 1400]), unit: "mL", a11y: "Water each day this week"),
+            card("food_log", [
+                "meal_type": "breakfast",
+                "eaten_at_label": "Today, 8:05 AM",
+                "items": [
+                    foodItem("Greek yoghurt", grams: 200, kcal: 194, protein: 20, carbs: 8, fat: 9),
+                    foodItem("Blueberries", grams: 80, kcal: 46, protein: 0.6, carbs: 11.6, fat: 0.3),
+                ],
+                "totals": nutrition(kcal: 240, protein: 20.6, carbs: 19.6, fat: 9.3, estimated: false),
+            ], action: "Log it"),
+            card("water_log", ["ml": 500, "at_label": "Now"], action: "Add 500 mL"),
+            card("weight_log", ["kg": 80.1, "entered": ["value": 80.1, "unit": "kg"], "at_label": "Today, 7:10 AM"], action: "Log weight"),
+            card("activity_log", [
+                "title": "Easy run", "intensity": "moderate", "duration_min": 32, "kcal": 310, "start_label": "Today, 6:45 AM",
+            ], action: "Log activity"),
+            card("undo", [
+                "title": "Logged today",
+                "entries": [["kind": "water", "label": "500 mL water"], ["kind": "food", "label": "Breakfast, 240 Cal"]],
+                "until": tomorrow,
+            ]),
+            card("program", [
+                "plan": [
+                    "name": "Strength base",
+                    "periods": [[
+                        "name": "Build",
+                        "blocks": [[
+                            "name": "Foundation", "kind": "strength", "weeks": 4,
+                            "days": [
+                                ["day": "Mon", "sessions": [["title": "Lower body", "kind": "strength", "line": "Squat 4×6"]]],
+                                ["day": "Wed", "sessions": [["title": "Upper body", "kind": "strength", "line": "Bench 4×6"]]],
+                                ["day": "Fri", "sessions": [["title": "Full body", "kind": "strength", "line": "Deadlift 3×5"]]],
+                            ],
+                        ]],
+                    ]],
+                ],
+                "start_date": startOfToday.brightDayKey,
+                "rationale": "Three sessions a week fits around your runs.",
+            ], action: "Start program"),
+            card("checkin", [
+                "title": "Morning sleep check",
+                "topic_text": "How you slept and how rested you feel",
+                "schedule": ["text": "Every day at 8 AM"],
+                "next_run_text": "Tomorrow, 8:00 AM",
+            ], action: "Create check-in"),
+            card("document", [
+                "lab_name": "Quest Diagnostics",
+                "summary": "Most markers are in range. Vitamin D is a little low.",
+                "markers": [
+                    ["name": "Vitamin D", "value": 24, "unit": "ng/mL", "reference_text": "30–100", "status": "watch"],
+                    ["name": "Ferritin", "value": 88, "unit": "ng/mL", "reference_text": "30–400", "status": "on_track"],
+                    ["name": "HbA1c", "value": 5.2, "unit": "%", "reference_text": "Below 5.7", "status": "on_track"],
+                ],
+            ], action: "Save to Vault"),
+            card("waypoint", [
+                "title": "Reach 78 kg",
+                "metric_label": "Weight",
+                "direction": "down",
+                "baseline": ["value": 80.1, "unit": "kg"],
+                "target": ["value": 78, "unit": "kg"],
+                "target_date_text": "By 1 March",
+                "frequency_text": "Weekly check-ins",
+            ], action: "Create waypoint"),
+            card("adjustment", [
+                "title": "Ease your weekly target",
+                "waypoint_title": "Reach 78 kg",
+                "current": 0.5,
+                "proposed": 0.3,
+                "unit": "kg a week",
+                "change": "lower",
+                "reason": "Your last three weeks averaged 0.3 kg, so a gentler pace keeps you on course.",
+            ], action: "Update target"),
+            card("memory", ["text": "You prefer training in the morning before work.", "dismiss_label": "Forget"], action: "Remember"),
+            card("program_session", [
+                "action": "move",
+                "changes": [["name": "Lower body", "from": "Mon", "to": "Tue"]],
+                "reason": "Monday's sleep was short, so the heavy session moves a day.",
+            ], action: "Move session"),
         ]
         return Array(pool.shuffled().prefix(count))
-    }
-
-    private static func dayBars(_ values: [Double]) -> [String: Any] {
-        let bars = values.enumerated().map { index, value -> [String: Any] in
-            let day = calendar.date(byAdding: .day, value: index - (values.count - 1), to: startOfToday) ?? startOfToday
-            return ["index": index, "start": day.brightISOZoned, "value": value, "segments": []]
-        }
-        return ["family": "bar", "slot": "day", "slot_count": values.count, "bars": bars, "headline": "average", "split": []]
     }
 
     private static func weeks(_ count: Int) -> [String: Any] {

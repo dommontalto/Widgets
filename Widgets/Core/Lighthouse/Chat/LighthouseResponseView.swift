@@ -35,7 +35,12 @@ struct LighthouseResponseView: View {
             }
 
             ForEach(reply.blocks) { block in
-                blockView(block)
+                if case .text = block {
+                    blockView(block)
+                } else {
+                    blockView(block)
+                        .modifier(LighthouseBlockEntrance())
+                }
             }
 
             if reply.status == .stopped {
@@ -745,5 +750,26 @@ private extension String {
         }
         if !current.isEmpty { pieces.append(current) }
         return pieces
+    }
+}
+
+// A card or chart landing in a reply fades up into place, the way a widget arrives on the Health grid.
+private struct LighthouseBlockEntrance: ViewModifier {
+    @State private var hasArrived = false
+
+    func body(content: Content) -> some View {
+        content
+            .opacity(hasArrived ? .opaque : .zero)
+            .scaleEffect(hasArrived ? 1 : Constants.startScale)
+            .offset(y: hasArrived ? .zero : Constants.rise)
+            .onAppear {
+                withAnimation(.brightWidgetEntrance.delay(Constants.delay)) { hasArrived = true }
+            }
+    }
+
+    private enum Constants {
+        static let rise: CGFloat = .spacing4x
+        static let startScale: CGFloat = 0.96
+        static let delay: TimeInterval = 0.05
     }
 }

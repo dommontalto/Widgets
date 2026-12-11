@@ -158,7 +158,6 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
     // is at least this tall, so its question can always scroll to the top
     // however short the answer, and the answer reads down from it.
     @State private var gapViewportHeight: CGFloat = 0
-    @State private var viewport = BrightChatViewport()
     // A question just sent or opened, kept at the top while the keyboard
     // goes away and the reply starts.
     @State private var pendingQuestionID: UUID?
@@ -253,14 +252,6 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                         if isThinking, showsThinkingOrb {
                             thinkingIndicator
                         }
-
-                        // The end of what's written, which the keyboard lifts above itself.
-                        Color.clear
-                            .frame(height: .spacing0x)
-                            .id(Constants.endID)
-                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).maxY } action: {
-                                viewport.endBottom = $0
-                            }
                     }
                     .padding(.top, .spacing3x)
                     .frame(minHeight: turnMinHeight, alignment: .top)
@@ -303,18 +294,10 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             }
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.containerSize.height - geo.contentInsets.bottom
-            } action: { old, visibleBottom in
+            } action: { _, _ in
                 // The keyboard going away after a send moves the top; follow it.
                 if pendingQuestionID != nil {
                     withAnimation(.brightSnappy) { proxy.scrollTo(Constants.turnID, anchor: .top) }
-                    return
-                }
-                // The keyboard coming up over the end of the thread, or just
-                // below it, lifts that end above the keyboard.
-                let end = viewport.endBottom
-                if isTyping.wrappedValue, visibleBottom < old, end > visibleBottom,
-                   end < old + Constants.awayFromBottomThreshold {
-                    withAnimation(.brightSnappy) { proxy.scrollTo(Constants.endID, anchor: .bottom) }
                 }
             }
             // Sits just above the input card, riding the keyboard with it.
@@ -803,9 +786,6 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
 }
 
 // Outside the struct: a generic type cannot hold static stored properties.
-private final class BrightChatViewport {
-    var endBottom: CGFloat = 0
-}
 
 private enum Constants {
     // How far up the thread has to sit before the arrow appears: a nudge to
@@ -813,7 +793,6 @@ private enum Constants {
     static let awayFromBottomThreshold: CGFloat = .spacing12x * 4
     static let bottomID = "bottom"
     static let turnID = "turn"
-    static let endID = "end"
     static let contentSpace = "brightChatContent"
     // A send adds the question and the reply under it.
     static let sentRows = 2
