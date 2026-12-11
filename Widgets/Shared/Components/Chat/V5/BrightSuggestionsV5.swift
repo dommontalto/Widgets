@@ -19,6 +19,8 @@ struct BrightSuggestionTopic: Identifiable, Hashable {
 
 struct BrightChatTopics {
     let topics: [BrightSuggestionTopic]
+    // Shown above the input only when asked for, by the sparkles in the bar or by whoever opened the chat.
+    var isShown: Binding<Bool>
     var opensOnAppear: BrightSuggestionTopic.ID?
     var onIntroChange: ((Bool) -> Void)?
     let onSelect: (String) -> Void

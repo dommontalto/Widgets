@@ -24,6 +24,7 @@ struct MainDockView: View {
     @State private var isInnerScreenOpen = false
     @State private var plusFrame = CGRect.zero
     @State private var askBarFrame = CGRect.zero
+    @State private var isAskBarTyping = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -31,19 +32,23 @@ struct MainDockView: View {
             plusOverlayButton
 
             if showsAskBar {
-                LighthouseAskBar(
-                    model: lighthouse.selectedModel,
-                    prompts: LighthouseScreens.shared.starters + BrightSuggestionsDemo.topics.flatMap(\.prompts)
-                ) {
+                LighthouseAskBar(model: lighthouse.selectedModel, topics: lighthouse.suggestionTopics) {
+                    lighthouse.startsTyping = isAskBarTyping
                     openLighthouse(prompt: nil, from: askBarSource)
-                } onSend: { prompt in
-                    openLighthouse(prompt: prompt, from: askBarSource)
+                } onAsk: { question in
+                    openLighthouse(prompt: question, from: askBarSource)
+                } onAttach: { source in
+                    openLighthouse(prompt: nil, from: askBarSource)
+                    lighthouse.startsAttachment = source
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { askBarFrame = $0 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
         .animation(.brightEaseInOut, value: showsAskBar)
+        .onPreferenceChange(LighthouseAskBarTypingKey.self) { isAskBarTyping = $0 }
+        // A downward swipe anywhere pulls the keyboard down with the finger, as it does in Lighthouse.
+        .brightKeyboardDismissDragV5(isActive: isAskBarTyping)
         // The plus is a tab of its own: undo the switch to it with the tab bar's
         // animations off, so it never shows.
         .onChange(of: selectedTab) { oldTab, newTab in

@@ -7,143 +7,174 @@
 
 import SwiftUI
 
-// Stands where the dock was on inner screens, running through questions to ask: a tap anywhere opens
-// Lighthouse, and send asks the question showing.
+// Stands where the dock was on inner screens: a question typed here, or picked from the topics the
+// sparkles open above it, is asked in Lighthouse, and the orb opens Lighthouse as it is.
 struct LighthouseAskBar: View {
     let model: LighthouseModel
-    let prompts: [String]
+    let topics: [BrightSuggestionTopic]
     let onOpen: () -> Void
-    let onSend: (String) -> Void
+    let onAsk: (String) -> Void
+    let onAttach: (BrightChatAttachmentSource) -> Void
 
-    @State private var promptIndex = 0
+    @State private var text = ""
+    @State private var showsTopics = false
+    @State private var openTopicID: BrightSuggestionTopic.ID?
+    @FocusState private var isFocused: Bool
 
     // The room a screen leaves under its content so the last of it scrolls clear of the bar.
-    static let clearance: CGFloat = Constants.height + .spacing2x
+    static let clearance: CGFloat = BrightPromptBarMetrics.height + .spacing2x
 
-    private var prompt: String {
-        prompts.isEmpty ? "" : prompts[promptIndex % prompts.count]
+    private var hasText: Bool {
+        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
     var body: some View {
-        HStack(spacing: .spacing2x) {
-            Image(model.tierImageName)
-                .resizable()
-                .scaledToFill()
-                .frame(width: BrightButtonSizes.large.rawValue, height: BrightButtonSizes.large.rawValue)
-                .clipShape(Circle())
-                .lighthouseModelSheen(model.tint)
-
-            ZStack {
-                LighthouseAskBarPrompt(text: prompt) {
-                    guard prompts.count > 1 else { return }
-                    withAnimation(.brightSnappy) {
-                        promptIndex = (promptIndex + 1) % prompts.count
-                    }
+        VStack(spacing: .spacing1x) {
+            if showsTopics {
+                BrightSuggestionsV5(topics: topics, openID: $openTopicID) { prompt in
+                    showsTopics = false
+                    onAsk(prompt)
                 }
-                .id(promptIndex)
-                .transition(.push(from: .bottom).combined(with: .opacity))
+                .transition(.opacity)
             }
-            .frame(maxWidth: .infinity)
-            .clipped()
 
-            BrightRoundButton(systemImage: "arrow.up", size: .large) {
-                onSend(prompt)
+            bar
+                .padding(.horizontal, BrightPromptBarMetrics.margin)
+        }
+        .padding(.bottom, isFocused ? BrightPromptBarMetrics.typingGap : BrightPromptBarMetrics.margin)
+        // Measured from the screen's bottom edge, as in Lighthouse, not from above the home indicator.
+        .ignoresSafeArea(.container, edges: .bottom)
+        .preference(key: LighthouseAskBarTypingKey.self, value: isFocused)
+        .animation(.brightEaseInOut, value: showsTopics)
+        .animation(.brightSnappy, value: isFocused)
+        .animation(.brightSnappy, value: hasText)
+    }
+
+    private var bar: some View {
+        HStack(alignment: .bottom, spacing: .spacing1x) {
+            Button {
+                BrightHaptic.light.play()
+                onOpen()
+            } label: {
+                Image(model.tierImageName)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: BrightButtonSizes.large.rawValue, height: BrightButtonSizes.large.rawValue)
+                    .clipShape(Circle())
+                    .lighthouseModelSheen(model.tint)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(Constants.openLabel)
+
+            field
+
+            attachMenu
+
+            actionButton
+        }
+        .padding(BrightPromptBarMetrics.inset)
+        .frame(minHeight: BrightPromptBarMetrics.height)
+        .contentShape(Capsule())
+        .onTapGesture { isFocused = true }
+        .modifier(BrightGlassEffectV5())
+    }
+
+    private var field: some View {
+        ZStack(alignment: .leading) {
+            if text.isEmpty {
+                BrightText(Constants.placeholder, size: .body1, color: .lightTextColor)
+                    .lineLimit(1)
+                    .allowsHitTesting(false)
+            }
+
+            TextField("", text: $text, axis: .vertical)
+                .accessibilityLabel(Constants.placeholder)
+                .font(.standard(size: .body1, weight: .regular))
+                .foregroundStyle(Color.textColor)
+                .lineLimit(1 ... Constants.maxLines)
+                .focused($isFocused)
+                .submitLabel(.send)
+                .onSubmit(ask)
+        }
+        .padding(.vertical, .spacing105x)
+        .padding(.leading, .spacing05x)
+        .frame(maxWidth: .infinity, minHeight: BrightButtonSizes.large.rawValue, alignment: .leading)
+    }
+
+    // As in Lighthouse's own bar; the picked source opens Lighthouse with its picker.
+    private var attachMenu: some View {
+        Menu {
+            ForEach(BrightChatAttachmentSource.allCases.filter(\.isAvailable).reversed()) { source in
+                Button {
+                    isFocused = false
+                    onAttach(source)
+                } label: {
+                    Label(source.title, systemImage: source.symbol)
+                }
+            }
+        } label: {
+            Image(systemName: "plus")
+                .font(.standard(size: .subheading1, weight: .regular))
+                .foregroundStyle(Color.textColor)
+                .frame(width: BrightButtonSizes.medium.rawValue, height: BrightButtonSizes.large.rawValue)
+                .contentShape(Rectangle())
+        }
+        .accessibilityLabel(Constants.attachLabel)
+    }
+
+    @ViewBuilder
+    private var actionButton: some View {
+        if hasText {
+            BrightRoundButton(systemImage: "arrow.up", size: .large, color: .defaultWhiteBlack, imageColor: .defaultBlackWhite) {
+                ask()
             }
             .accessibilityLabel(Constants.sendLabel)
+            .transition(.scale.combined(with: .opacity))
+        } else {
+            BrightRoundButton(systemImage: "sparkles", size: .large) {
+                openTopicID = nil
+                showsTopics.toggle()
+            }
+            .accessibilityLabel(showsTopics ? Constants.hideLabel : Constants.showLabel)
+            .brightHapticV5(.light, trigger: showsTopics)
+            .transition(.scale.combined(with: .opacity))
         }
-        .padding(.horizontal, (Constants.height - BrightButtonSizes.large.rawValue) / 2)
-        .frame(height: Constants.height)
-        .contentShape(Capsule())
-        .onTapGesture {
-            BrightHaptic.light.play()
-            onOpen()
+    }
+
+    private func ask() {
+        let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !question.isEmpty else { return }
+        isFocused = false
+        showsTopics = false
+        onAsk(question)
+        Task { @MainActor in
+            text = ""
         }
-        .modifier(BrightGlassEffectV5())
-        .padding(.horizontal, Constants.margin)
     }
 
     private enum Constants {
+        static let placeholder = "Ask Lighthouse Anything"
+        static let openLabel = "Open Lighthouse"
         static let sendLabel = "Ask Lighthouse"
-        // The system dock's capsule on iPhone, measured rather than documented.
-        static let height: CGFloat = 62
-        static let margin: CGFloat = 21
+        static let showLabel = "Show suggestions"
+        static let hideLabel = "Hide suggestions"
+        static let attachLabel = "Add a photo or file"
+        static let maxLines = 5
     }
 }
 
-// One question on a single line, which asks for the next once it has been read. Centred and held when
-// it fits; when it doesn't, it starts at its beginning, slides the whole way to its end, then rests there.
-private struct LighthouseAskBarPrompt: View {
-    let text: String
-    let onRead: () -> Void
+// Whether the ask bar has the keyboard, so the screen around it can take the swipe that puts it away.
+struct LighthouseAskBarTypingKey: PreferenceKey {
+    static let defaultValue = false
 
-    @State private var textWidth: CGFloat = 0
-    @State private var boxWidth: CGFloat = 0
-    @State private var isScrolled = false
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    private var isLong: Bool {
-        boxWidth > 0 && textWidth > boxWidth
-    }
-
-    // A long question is padded by the fade's width each side, so it rests clear of the fades at both ends.
-    private var overflow: CGFloat {
-        isLong ? textWidth + Constants.fade * 2 - boxWidth : 0
-    }
-
-    var body: some View {
-        // Laid over a flexible space so a long question scrolls inside the bar instead of widening it.
-        Color.clear
-            .frame(maxWidth: .infinity)
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { boxWidth = $0 }
-            .overlay(alignment: isLong ? .leading : .center) {
-                BrightText(text, size: .body1)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { textWidth = $0 }
-                    .padding(.horizontal, isLong ? Constants.fade : .spacing0x)
-                    .offset(x: isScrolled ? -overflow : 0)
-            }
-            .clipped()
-            .mask {
-                HStack(spacing: .spacing0x) {
-                    LinearGradient(colors: [isLong ? .clear : .black, .black], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: Constants.fade)
-                    Color.black
-                    LinearGradient(colors: [.black, isLong ? .clear : .black], startPoint: .leading, endPoint: .trailing)
-                        .frame(width: Constants.fade)
-                }
-            }
-            // Starts over once the widths are known, so a long question isn't timed as a short one.
-            .task(id: overflow) {
-                guard !reduceMotion else { return }
-                do {
-                    try await Task.sleep(for: .seconds(Constants.lead))
-                    if overflow > 0 {
-                        let duration = overflow / Constants.speed
-                        withAnimation(.linear(duration: duration)) {
-                            isScrolled = true
-                        }
-                        try await Task.sleep(for: .seconds(duration))
-                    }
-                    try await Task.sleep(for: .seconds(Constants.rest))
-                } catch {
-                    return
-                }
-                onRead()
-            }
-    }
-
-    private enum Constants {
-        static let fade: CGFloat = .spacing3x
-        static let lead: TimeInterval = 1.5
-        static let rest: TimeInterval = 2.5
-        // Points a second.
-        static let speed: CGFloat = 40
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
     }
 }
 
 #Preview {
-    LighthouseAskBar(model: .chatGPT, prompts: ["How am I tracking this week?"], onOpen: {}, onSend: { _ in })
+    LighthouseAskBar(model: .chatGPT, topics: BrightSuggestionsDemo.topics, onOpen: {}, onAsk: { _ in }, onAttach: { _ in })
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(Color.defaultBackground)
 }

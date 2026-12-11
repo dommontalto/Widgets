@@ -618,13 +618,16 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
 
     private var inputCard: some View {
         VStack(spacing: .spacing0x) {
-            if let topics, messages.isEmpty {
+            if let topics, topics.isShown.wrappedValue {
                 BrightSuggestionsV5(
                     topics: topics.topics,
                     opensOnAppear: topics.opensOnAppear,
                     onIntroChange: topics.onIntroChange,
                     openID: $openTopicID,
-                    onSelect: topics.onSelect
+                    onSelect: { prompt in
+                        topics.isShown.wrappedValue = false
+                        topics.onSelect(prompt)
+                    }
                 )
                 .padding(.bottom, .spacing1x)
                 .transition(.opacity)
@@ -644,15 +647,22 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                 onAttach: onAttach,
                 dictation: dictation,
                 fieldFrame: $flight.fieldFrame,
-                placeholders: topics?.topics.flatMap(\.prompts) ?? [],
-                fixedPlaceholder: placeholder
+                fixedPlaceholder: placeholder,
+                onSuggest: topics.map { topics in
+                    {
+                        openTopicID = nil
+                        topics.isShown.wrappedValue.toggle()
+                    }
+                },
+                isSuggesting: topics?.isShown.wrappedValue ?? false
             ) {
                 modelPicker
             }
-            .padding(.horizontal, .spacing3x)
-            .padding(.bottom, isTyping.wrappedValue ? .spacing1x : .spacing3x)
+            .padding(.horizontal, BrightPromptBarMetrics.margin)
+            .padding(.bottom, isTyping.wrappedValue ? BrightPromptBarMetrics.typingGap : BrightPromptBarMetrics.margin)
         }
         .animation(.brightEaseInOut, value: messages.isEmpty)
+        .animation(.brightEaseInOut, value: topics?.isShown.wrappedValue)
         .coordinateSpace(.named(BrightChatSpace.input))
         .overlay(alignment: .topLeading) { sentSource }
         .disabled(isDismissDragging)
@@ -798,6 +808,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
         guard !text.isEmpty || !attachments.wrappedValue.isEmpty else { return }
 
         flight.begin(text: text, attachments: attachments.wrappedValue, after: messages.last { $0.kind == .user }?.id)
+        topics?.isShown.wrappedValue = false
         onSend(text)
         isTyping.wrappedValue = false
         // Clearing in the same turn as the tap can land while the field is

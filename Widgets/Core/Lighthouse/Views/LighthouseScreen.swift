@@ -49,6 +49,16 @@ struct LighthouseScreen: View {
             viewModel.startsDictation = false
             dictation.isStartRequested = true
         }
+        .onChange(of: viewModel.startsTyping, initial: true) { _, startsTyping in
+            guard startsTyping else { return }
+            viewModel.startsTyping = false
+            isTyping = true
+        }
+        .onChange(of: viewModel.startsAttachment, initial: true) { _, source in
+            guard let source else { return }
+            viewModel.startsAttachment = nil
+            attachmentSource = source
+        }
         .onChange(of: isMenuOpen) { _, isMenuOpen in
             guard isMenuOpen else { return }
             isTyping = false
@@ -56,6 +66,7 @@ struct LighthouseScreen: View {
         .onDisappear {
             if viewModel.isWhisper, !viewModel.keepsChatOnClose { viewModel.startNewChat() }
             viewModel.keepsChatOnClose = false
+            viewModel.showsSuggestions = false
         }
         .modifier(LighthouseScreenPresentations(
             viewModel: viewModel,
@@ -70,7 +81,8 @@ struct LighthouseScreen: View {
     private var chatPage: some View {
         chat
             .environment(\.brightChatTopics, BrightChatTopics(
-                topics: suggestionTopics,
+                topics: viewModel.suggestionTopics,
+                isShown: $viewModel.showsSuggestions,
                 opensOnAppear: nil, // opensOnAppear: screenTopic?.id
                 onIntroChange: { isOpen in
                     withAnimation(.brightEaseInOut) { isIntroOpen = isOpen }
@@ -79,31 +91,6 @@ struct LighthouseScreen: View {
             ))
             .modifier(LighthouseTopBar { menuRow })
             .brightSoftScrollEdgesV5()
-    }
-
-    private var suggestionTopics: [BrightSuggestionTopic] {
-        (screenTopic.map { [$0] } ?? []) + [startersTopic] + BrightSuggestionsDemo.topics
-    }
-
-    private var startersTopic: BrightSuggestionTopic {
-        BrightSuggestionTopic(
-            title: Constants.startersTitle,
-            systemImage: Constants.startersSymbol,
-            prompts: Constants.starters + viewModel.customPrompts,
-            isFixed: true,
-            showsAll: true
-        )
-    }
-
-    private var screenTopic: BrightSuggestionTopic? {
-        let starters = LighthouseScreens.shared.starters
-        guard !starters.isEmpty else { return nil }
-        return BrightSuggestionTopic(
-            title: Constants.suggestedTitle,
-            systemImage: "sparkles",
-            prompts: starters,
-            isFixed: true
-        )
     }
 
     private func sendStarter(_ question: String) {
@@ -238,18 +225,49 @@ struct LighthouseScreen: View {
     private enum Constants {
         static let menuLabel = "Lighthouse menu"
         static let closeLabel = "Close"
-        static let suggestedTitle = "Suggested"
-        static let startersTitle = "Log"
-        static let startersSymbol = "bolt.fill"
-        static let starters = [
-            "Log Hydration",
-            "Log Nutrition",
-            "Log Weight",
-        ]
         static let whisperTitle = "Whisper mode"
         static let temporaryChatTitle = "Temporary Chat"
         static let whisperLabelDuration: Duration = .seconds(3)
     }
+}
+
+// The topics above the input, in Lighthouse and on the inner screens' ask bar alike.
+extension LighthouseViewModel {
+    var suggestionTopics: [BrightSuggestionTopic] {
+        (screenTopic.map { [$0] } ?? []) + [startersTopic] + BrightSuggestionsDemo.topics
+    }
+
+    private var startersTopic: BrightSuggestionTopic {
+        BrightSuggestionTopic(
+            title: LighthouseTopicConstants.startersTitle,
+            systemImage: LighthouseTopicConstants.startersSymbol,
+            prompts: LighthouseTopicConstants.starters + customPrompts,
+            isFixed: true,
+            showsAll: true
+        )
+    }
+
+    private var screenTopic: BrightSuggestionTopic? {
+        let starters = LighthouseScreens.shared.starters
+        guard !starters.isEmpty else { return nil }
+        return BrightSuggestionTopic(
+            title: LighthouseTopicConstants.suggestedTitle,
+            systemImage: "sparkles",
+            prompts: starters,
+            isFixed: true
+        )
+    }
+}
+
+private enum LighthouseTopicConstants {
+    static let suggestedTitle = "Suggested"
+    static let startersTitle = "Log"
+    static let startersSymbol = "bolt.fill"
+    static let starters = [
+        "Log Hydration",
+        "Log Nutrition",
+        "Log Weight",
+    ]
 }
 
 private struct LighthouseTopBar<Bar: View>: ViewModifier {

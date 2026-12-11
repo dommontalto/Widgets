@@ -84,11 +84,7 @@ struct LighthouseChatView: View {
                 }
             },
             modelPicker: {
-                HStack(spacing: .spacing2x) {
-                    modelPickerButton
-                    speedMenu
-                }
-                .padding(.leading, .spacing1x)
+                modelMenu
             }
         )
         .environment(\.brightChatOnNewChat, { viewModel.startNewChat() })
@@ -148,18 +144,18 @@ struct LighthouseChatView: View {
         .animation(.brightEaseInOut, value: isTyping.wrappedValue)
     }
 
-    private var modelPickerButton: some View {
+    // The orb at the bar's leading edge, as on inner screens, opening the model picker.
+    private var modelMenu: some View {
         Button {
             guard !viewModel.isLoading else { return }
             isTyping.wrappedValue = false
             viewModel.showingModelSelector = true
         } label: {
             modelGlyph
-                .frame(height: BrightButtonSizes.large.rawValue)
-                // The glyph is narrow, so the target reaches past it without
-                // widening the gap to the pill.
-                .contentShape(Rectangle().inset(by: -.spacing105x))
+                .frame(width: BrightButtonSizes.large.rawValue, height: BrightButtonSizes.large.rawValue)
+                .contentShape(Circle())
         }
+        .buttonStyle(.plain)
         .accessibilityLabel(Constants.modelLabel)
         .accessibilityValue(viewModel.selectedModel.displayName)
     }
@@ -167,12 +163,12 @@ struct LighthouseChatView: View {
     @ViewBuilder
     private var modelGlyph: some View {
         if !viewModel.selectedModel.hasArtwork {
-            LighthouseMoreModelsGlyph(size: BrightButtonSizes.small.rawValue, maker: viewModel.selectedModel.selectedTier().label)
+            LighthouseMoreModelsGlyph(size: BrightButtonSizes.large.rawValue, maker: viewModel.selectedModel.selectedTier().label)
         } else {
             Image(viewModel.selectedModel.tierImageName)
                 .resizable()
                 .scaledToFill()
-                .frame(width: BrightButtonSizes.small.rawValue, height: BrightButtonSizes.small.rawValue)
+                .frame(width: BrightButtonSizes.large.rawValue, height: BrightButtonSizes.large.rawValue)
                 .clipShape(Circle())
                 .lighthouseModelSheen(viewModel.selectedModel.tint)
                 .overlay(alignment: .bottomTrailing) {
@@ -198,43 +194,6 @@ struct LighthouseChatView: View {
         viewModel.selectedModel.selectedTier()
     }
 
-    private var speedMenu: some View {
-        Menu {
-            Picker(Constants.speedTitle, selection: Binding(get: { viewModel.speed }, set: { viewModel.pickSpeed($0) })) {
-                ForEach(LighthouseSpeed.allCases) { speed in
-                    Label {
-                        Text(viewModel.ownKeyCovers(speed: speed) ? "\(speed.title) \(Constants.yourKeySuffix)" : speed.title)
-                        Text(speed.subtitle)
-                    } icon: {
-                        Image(systemName: speed.symbol)
-                    }
-                    .tag(speed)
-                }
-            }
-        } label: {
-            speedPill
-        }
-        .buttonStyle(.plain)
-        .modifier(BrightGlassEffectV5(shape: .capsule))
-        .brightHapticV5(.light, trigger: viewModel.speed)
-    }
-
-    private var speedPill: some View {
-        HStack(spacing: .spacing1x) {
-            Image(systemName: viewModel.speed.symbol)
-                .font(.standard(size: BrightButtonSizes.small.defaultFontSize, weight: .regular))
-                .foregroundStyle(Color.textColor)
-                .contentTransition(.symbolEffect(.replace))
-
-            BrightText(viewModel.speed.title, size: BrightButtonSizes.small.defaultFontSize)
-        }
-        .fixedSize()
-        .animation(.brightSnappy, value: viewModel.speed)
-        .padding(.horizontal, .spacing105x)
-        .frame(height: BrightButtonSizes.small.rawValue)
-        .compositingGroup()
-    }
-
     private func send(_ text: String) {
         let sent = attachments
         withAnimation(.brightSnappy) {
@@ -248,14 +207,12 @@ struct LighthouseChatView: View {
         static let welcomeShimmer: TimeInterval = 3
         static let typingLift: CGFloat = .spacing4x
         static let welcomeTitle = "Ask about the full picture of your health"
-        static let speedTitle = "Speed"
         static let keySymbol = "key.fill"
         static let keyBadgeSize: CGFloat = 16
         static let keyBadgeGlyph: CGFloat = 8
         static let keyBadgeOffset: CGFloat = .spacing05x
         static let ownKeyValue = "On your API key"
         static let modelLabel = "Model"
-        static let yourKeySuffix = "· your key"
     }
 }
 
