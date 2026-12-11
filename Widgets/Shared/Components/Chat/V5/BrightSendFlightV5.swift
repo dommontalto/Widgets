@@ -30,7 +30,9 @@ final class BrightSendFlight {
     // up; a taller one only travels, or matching the size squashes its lines
     // together. Stays on until the flight settles.
     private(set) var isFitted = false
-    var fieldFrame: CGRect = .zero
+    // Written every frame the keyboard moves, but only read once a send goes out, so it doesn't
+    // redraw the chat on every write.
+    @ObservationIgnored var fieldFrame: CGRect = .zero
     // The thread's last message when the send went out. Until something newer
     // than this arrives the flight has nothing to carry, so the message that
     // was already there is never mistaken for the one being sent.

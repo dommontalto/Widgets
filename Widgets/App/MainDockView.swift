@@ -69,8 +69,12 @@ struct MainDockView: View {
         }
         .onPreferenceChange(LighthouseAskBarTypingKey.self) { isAskBarTyping = $0 }
         .onPreferenceChange(LighthouseAskBarHeightKey.self) { askBarHeight = $0 }
+        // Kept where the bar rests: not while it's lifted by the keyboard, and not while Lighthouse is
+        // over it, when it rides Lighthouse's keyboard and every frame of that would rebuild Lighthouse.
+        // Lighthouse opens and closes with the keyboard down, so the resting spot is the one it needs.
         .onPreferenceChange(LighthouseAskBarAnchorsKey.self) { anchors in
-            if anchors != LighthouseAskBarAnchors() { askBarAnchors = anchors }
+            guard lighthouseRequest == nil, !isAskBarTyping, anchors != LighthouseAskBarAnchors(), anchors != askBarAnchors else { return }
+            askBarAnchors = anchors
         }
         // A downward swipe anywhere pulls the keyboard down with the finger, as it does in Lighthouse.
         .brightKeyboardDismissDragV5(isActive: isAskBarTyping)

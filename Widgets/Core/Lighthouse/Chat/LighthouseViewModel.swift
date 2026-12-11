@@ -64,7 +64,6 @@ class LighthouseViewModel {
     // True while the search input is focused (keyboard up). On page two this
     // fades the held widget/response away so the user can ask a follow-up.
     var isComposing: Bool = false
-    var viewHeight: CGFloat = 0
 
     // Set while showing the server's default, which mustn't read as the user's pick.
     private var isFollowingServerDefault = false

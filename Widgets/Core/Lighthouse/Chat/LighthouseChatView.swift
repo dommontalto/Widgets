@@ -103,11 +103,6 @@ struct LighthouseChatView: View {
         .safeAreaInset(edge: .top, spacing: .spacing0x) {
             Color.clear.frame(height: .spacing2x)
         }
-        .onGeometryChange(for: CGFloat.self) { proxy in
-            proxy.size.height
-        } action: { height in
-            viewModel.viewHeight = height
-        }
         .onChange(of: isTyping.wrappedValue) { _, focused in
             viewModel.isComposing = focused
         }
