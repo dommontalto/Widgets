@@ -28,6 +28,7 @@ struct BrightPillButton: View {
     let selectedTint: Color?
     // While selected: the fill behind the label, when it differs from `selectedTint`.
     let selectedFill: Color?
+    let isSolidGreen: Bool
     let isLoading: Bool
     let onTapCallback: () -> Void
 
@@ -44,6 +45,7 @@ struct BrightPillButton: View {
         isGlass: Bool = true,
         selectedTint: Color? = nil,
         selectedFill: Color? = nil,
+        isSolidGreen: Bool = true,
         isLoading: Bool = false,
         onTapCallback: @escaping (() -> Void)
     ) {
@@ -59,6 +61,7 @@ struct BrightPillButton: View {
         self.isGlass = isGlass
         self.selectedTint = selectedTint
         self.selectedFill = selectedFill
+        self.isSolidGreen = isSolidGreen
         self.isLoading = isLoading
         self.onTapCallback = onTapCallback
     }
@@ -70,18 +73,24 @@ struct BrightPillButton: View {
     private var horizontalPadding: CGFloat {
         switch buttonSize {
         case .large: .spacing3x
-        case .medium: .spacing1x
-        default: .spacing1x
+        case .medium: .spacing2x
+        default: .spacing105x
         }
     }
 
     // An icon before the title sits closer to the edge at every size.
     private var leadingPadding: CGFloat {
-        systemImage != nil || image != nil ? .spacing105x : horizontalPadding
+        guard systemImage != nil || image != nil else { return horizontalPadding }
+        return buttonSize == .large ? .spacing2x : .spacing105x
+    }
+
+    private var showsSolidGreen: Bool {
+        isSolidGreen && isSelected && selectedTint == .swipePagePillText
     }
 
     private var resolvedTextColor: Color {
         if let textColor { return textColor }
+        if showsSolidGreen { return .defaultWhite }
         if isSelected, let selectedTint { return selectedTint }
         if color != nil { return .black }
         return isSelected ? .textColor : .lightTextColor
@@ -139,11 +148,12 @@ struct BrightPillButton: View {
         }
         .disabled(isLoading)
         .background(backgroundFill, in: Capsule())
-        .modifier(OptionalGlass(isOn: isGlass, isClear: isClear))
+        .modifier(OptionalGlass(isOn: isGlass && !showsSolidGreen, isClear: isClear))
         .animation(Constants.morph, value: isLoading)
     }
 
     private var backgroundFill: Color {
+        if showsSolidGreen { return .defaultGreen }
         if isSelected, let fill = selectedFill ?? selectedTint { return fill.opacity(.veryLowOpacity) }
         return (color ?? flatFill).opacity(.veryHighOpacity)
     }

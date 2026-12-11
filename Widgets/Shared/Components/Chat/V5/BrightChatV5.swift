@@ -7,6 +7,7 @@
 //
 
 import SwiftUI
+import UIKit
 
 nonisolated struct BrightChatMessage<Payload>: Identifiable, Equatable {
     enum Kind: Equatable {
@@ -161,6 +162,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
     // A question just sent or opened, kept at the top while the keyboard
     // goes away and the reply starts.
     @State private var pendingQuestionID: UUID?
+    @State private var reading = BrightChatReading()
 
     // The message currently flying out of the input field: the newest question,
     // held back by the thread until the copy over the field hands it over —
@@ -252,6 +254,14 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                         if isThinking, showsThinkingOrb {
                             thinkingIndicator
                         }
+
+                        // The end of what's written, lifted above the keyboard when it opens near it.
+                        Color.clear
+                            .frame(height: .spacing0x)
+                            .id(Constants.endID)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).maxY } action: {
+                                reading.endBottom = $0
+                            }
                     }
                     .padding(.top, .spacing3x)
                     .frame(minHeight: turnMinHeight, alignment: .top)
@@ -294,11 +304,25 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             }
             .onScrollGeometryChange(for: CGFloat.self) { geo in
                 geo.containerSize.height - geo.contentInsets.bottom
-            } action: { _, _ in
+            } action: { _, visibleBottom in
+                reading.visibleBottom = visibleBottom
                 // The keyboard going away after a send moves the top; follow it.
                 if pendingQuestionID != nil {
                     withAnimation(.brightSnappy) { proxy.scrollTo(Constants.turnID, anchor: .top) }
                 }
+            }
+            // Opening the keyboard with the end of the thread in view, or just
+            // below it, lifts that end above the keyboard: one scroll once the
+            // keyboard is up, rather than chasing it frame by frame.
+            .onChange(of: isTyping.wrappedValue) { _, isTyping in
+                reading.liftsOnKeyboard = isTyping && !messages.isEmpty
+                    && reading.endBottom < reading.visibleBottom + Constants.nearEndThreshold
+            }
+            .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardDidShowNotification)) { _ in
+                guard reading.liftsOnKeyboard else { return }
+                reading.liftsOnKeyboard = false
+                guard reading.endBottom > reading.visibleBottom else { return }
+                withAnimation(.brightSnappy) { proxy.scrollTo(Constants.endID, anchor: .bottom) }
             }
             // Sits just above the input card, riding the keyboard with it.
 //            .overlay(alignment: .bottom) {
@@ -787,12 +811,22 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
 
 // Outside the struct: a generic type cannot hold static stored properties.
 
+// Where the thread's end and the visible bottom sit, read without redrawing the chat.
+private final class BrightChatReading {
+    var endBottom: CGFloat = 0
+    var visibleBottom: CGFloat = 0
+    var liftsOnKeyboard = false
+}
+
 private enum Constants {
     // How far up the thread has to sit before the arrow appears: a nudge to
     // reread the last reply shouldn't summon it, only a real scroll back.
     static let awayFromBottomThreshold: CGFloat = .spacing12x * 4
     static let bottomID = "bottom"
     static let turnID = "turn"
+    static let endID = "end"
+    // How far below the visible area the thread's end can be and still count as near it.
+    static let nearEndThreshold: CGFloat = .spacing12x * 12
     static let contentSpace = "brightChatContent"
     // A send adds the question and the reply under it.
     static let sentRows = 2
