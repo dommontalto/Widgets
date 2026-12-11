@@ -625,6 +625,8 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                     onIntroChange: topics.onIntroChange,
                     openID: $openTopicID,
                     onSelect: { prompt in
+                        // Picking one sends it, so the keyboard goes down as it does for the send button.
+                        isTyping.wrappedValue = false
                         topics.isShown.wrappedValue = false
                         topics.onSelect(prompt)
                     }

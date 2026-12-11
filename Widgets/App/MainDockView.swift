@@ -25,10 +25,12 @@ struct MainDockView: View {
     @State private var plusFrame = CGRect.zero
     @State private var askBarFrame = CGRect.zero
     @State private var isAskBarTyping = false
+    @State private var askBarHeight = BrightPromptBarMetrics.height
 
     var body: some View {
         ZStack(alignment: .bottom) {
             tabView
+                .environment(\.lighthouseAskBarHeight, askBarHeight)
             plusOverlayButton
 
             if showsAskBar {
@@ -45,6 +47,7 @@ struct MainDockView: View {
         }
         .animation(.brightEaseInOut, value: showsAskBar)
         .onPreferenceChange(LighthouseAskBarTypingKey.self) { isAskBarTyping = $0 }
+        .onPreferenceChange(LighthouseAskBarHeightKey.self) { askBarHeight = $0 }
         // A downward swipe anywhere pulls the keyboard down with the finger, as it does in Lighthouse.
         .brightKeyboardDismissDragV5(isActive: isAskBarTyping)
         // The plus is a tab of its own: undo the switch to it with the tab bar's

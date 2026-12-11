@@ -22,12 +22,14 @@ struct LighthouseAskBar: View {
     @State private var showsTopics = false
     @State private var openTopicID: BrightSuggestionTopic.ID?
     @FocusState private var isFocused: Bool
+    @State private var barHeight = BrightPromptBarMetrics.height
 
 
     var body: some View {
         VStack(spacing: .spacing1x) {
             if showsTopics {
                 BrightSuggestionsV5(topics: topics, openID: $openTopicID) { prompt in
+                    isFocused = false
                     showsTopics = false
                     onAsk(prompt, [])
                 }
@@ -36,6 +38,7 @@ struct LighthouseAskBar: View {
 
             bar
                 .padding(.horizontal, BrightPromptBarMetrics.margin)
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
         }
         .padding(.bottom, BrightPromptBarMetrics.bottomGap)
         .brightSuggestionsBackdropV5(isShown: showsTopics, isTopicOpen: openTopicID != nil) {
@@ -48,6 +51,7 @@ struct LighthouseAskBar: View {
         // Measured from the screen's bottom edge, as in Lighthouse, not from above the home indicator.
         .ignoresSafeArea(.container, edges: .bottom)
         .preference(key: LighthouseAskBarTypingKey.self, value: isFocused)
+        .preference(key: LighthouseAskBarHeightKey.self, value: barHeight)
         .animation(.brightEaseInOut, value: showsTopics)
         .animation(.brightEaseInOut, value: openTopicID)
         .lighthouseAttachmentPickers(source: $attachmentSource, attachments: $attachments)
@@ -110,15 +114,34 @@ struct LighthouseAskBar: View {
 extension View {
     // Leaves room under an inner screen's content for the ask bar, measured from the screen's
     // bottom edge as the bar is, so the gap above it is the same with the keyboard up or down.
+    // It follows the bar as it grows with long text or images, so the last content stays clear.
     func lighthouseAskBarClearance() -> some View {
-        safeAreaPadding(.bottom, LighthouseAskBarConstants.clearance)
+        modifier(LighthouseAskBarClearance())
+    }
+}
+
+private struct LighthouseAskBarClearance: ViewModifier {
+    @Environment(\.lighthouseAskBarHeight) private var barHeight
+
+    func body(content: Content) -> some View {
+        content
+            // The bar, the gap under it, and a gap above it.
+            .safeAreaPadding(.bottom, barHeight + BrightPromptBarMetrics.bottomGap + .spacing2x)
             .ignoresSafeArea(.container, edges: .bottom)
     }
 }
 
-private enum LighthouseAskBarConstants {
-    // The bar, the gap under it, and a gap above it.
-    static let clearance = BrightPromptBarMetrics.height + BrightPromptBarMetrics.bottomGap + .spacing2x
+extension EnvironmentValues {
+    // How tall the ask bar stands right now, handed down from where it's drawn to the screens under it.
+    @Entry var lighthouseAskBarHeight: CGFloat = BrightPromptBarMetrics.height
+}
+
+struct LighthouseAskBarHeightKey: PreferenceKey {
+    static let defaultValue = BrightPromptBarMetrics.height
+
+    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
+        value = max(value, nextValue())
+    }
 }
 
 // Whether the ask bar has the keyboard, so the screen around it can take the swipe that puts it away.

@@ -94,7 +94,6 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
 
     @State private var nudge = 0
     @State private var ownDictation = BrightDictation()
-    @State private var isWrapped = false
 
     private var dictation: BrightDictation {
         sharedDictation ?? ownDictation
@@ -140,7 +139,8 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
                     .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
             }
 
-            BrightPromptBarLayout(isWrapped: isExpanded) {
+            // A typed line break opens it out too, which the measured text wouldn't show as a wrap.
+            BrightPromptBarLayout(forcesWrap: !attachments.isEmpty || text.contains("\n")) {
                 if showsModelPicker {
                     modelPicker
                         .frame(height: BrightButtonSizes.large.rawValue)
@@ -148,6 +148,12 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
 
                 field
                     .layoutValue(key: BrightPromptBarFieldKey.self, value: true)
+
+                // The text as plain text, unseen: it measures where the field's lines break.
+                Text(text.isEmpty ? " " : text)
+                    .font(.standard(size: .body1, weight: .regular))
+                    .hidden()
+                    .layoutValue(key: BrightPromptBarProbeKey.self, value: true)
 
                 attachMenu
 
@@ -190,17 +196,12 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
                 .focused(isFocused)
                 .submitLabel(.return)
         }
-        .brightPromptWrapProbeV5(text: text, font: .standard(size: .body1, weight: .regular), isWrapped: $isWrapped)
+        // The same in both arrangements, so the layout can measure where the text wraps.
         .padding(.vertical, Constants.fieldInset)
-        .padding(.leading, showsModelPicker && !isExpanded ? .spacing05x : .spacing105x)
-        .frame(minHeight: BrightButtonSizes.large.rawValue)
+        .padding(.leading, .spacing105x)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(BrightChatSpace.input))
         } action: { fieldFrame.wrappedValue = $0 }
-    }
-
-    private var isExpanded: Bool {
-        isWrapped || !attachments.isEmpty
     }
 
     private var attachmentStrip: some View {
@@ -210,7 +211,6 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
                     thumbnail(attachment)
                 }
             }
-            .padding(.top, .spacing05x)
         }
     }
 
@@ -219,7 +219,8 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
             .resizable()
             .scaledToFill()
             .frame(width: Constants.thumbnailSize, height: Constants.thumbnailSize)
-            .clipShape(RoundedRectangle(cornerRadius: .squareCornerRadius, style: .continuous))
+            // Concentric with the bar, which is inset from the thumbnail's corner by its rim.
+            .clipShape(RoundedRectangle(cornerRadius: CGFloat.cardCornerRadius.concentric(inset: Constants.inset), style: .continuous))
             .overlay(alignment: .topTrailing) {
                 Button {
                     attachments.removeAll { $0.id == attachment.id }
@@ -232,7 +233,8 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
                         .contentShape(Circle())
                 }
                 .accessibilityLabel(attachment.isDocument ? "Remove file" : "Remove photo")
-                .padding(.spacing05x)
+                // Clear of the rounded corner.
+                .padding(.spacing1x)
             }
     }
 
@@ -363,23 +365,40 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
     }
 }
 
-// The bar's controls in a row around the field while the text fits on a line; once it wraps,
-// the field takes the full width on top and the controls sit in a row beneath, keeping their
-// sides. One layout for both, so the field keeps its identity and the keyboard stays up.
+// The bar's controls in a row around the field while the text fits on a line there; once it
+// wouldn't, the field takes the full width on top and the controls sit in a row beneath, keeping
+// their sides. The layout asks the field itself whether its text wraps at the row's width, so the
+// switch lands exactly where the text would break. One layout for both, so the field keeps its
+// identity and the keyboard stays up.
 struct BrightPromptBarLayout: Layout {
-    var isWrapped: Bool
+    // Opens out regardless, as attachments do.
+    var forcesWrap = false
     var spacing: CGFloat = .spacing1x
 
     private struct Parts {
         var leading: [LayoutSubview] = []
         var field: LayoutSubview?
+        var probe: LayoutSubview?
         var trailing: [LayoutSubview] = []
+    }
+
+    private struct Arrangement {
+        var isWrapped: Bool
+        var fieldWidth: CGFloat
+        var fieldHeight: CGFloat
+        var rowHeight: CGFloat
+
+        var height: CGFloat {
+            isWrapped ? fieldHeight + rowHeight : max(fieldHeight, rowHeight)
+        }
     }
 
     private func split(_ subviews: Subviews) -> Parts {
         var parts = Parts()
         for subview in subviews {
-            if subview[BrightPromptBarFieldKey.self] {
+            if subview[BrightPromptBarProbeKey.self] {
+                parts.probe = subview
+            } else if subview[BrightPromptBarFieldKey.self] {
                 parts.field = subview
             } else if parts.field == nil {
                 parts.leading.append(subview)
@@ -399,51 +418,72 @@ struct BrightPromptBarLayout: Layout {
         controls.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
     }
 
-    // The field's width and height, and the controls' row height.
-    private func measure(_ parts: Parts, width: CGFloat) -> (fieldWidth: CGFloat, fieldHeight: CGFloat, rowHeight: CGFloat) {
-        let controls = parts.leading + parts.trailing
-        let controlsHeight = rowHeight(of: controls)
-        let fieldWidth: CGFloat
-        if isWrapped {
-            fieldWidth = width
-        } else {
-            let leading = rowWidth(of: parts.leading)
-            let trailing = rowWidth(of: parts.trailing)
-            let gaps = (parts.leading.isEmpty ? 0 : spacing) + (parts.trailing.isEmpty ? 0 : spacing)
-            fieldWidth = max(width - leading - trailing - gaps, 0)
+    // The field sits flush after the leading controls, its own padding the gap, and a spacing
+    // before the trailing ones.
+    private func arrange(_ parts: Parts, width: CGFloat) -> Arrangement {
+        let controlsHeight = rowHeight(of: parts.leading + parts.trailing)
+        let rowFieldWidth = max(width - rowWidth(of: parts.leading) - rowWidth(of: parts.trailing) - (parts.trailing.isEmpty ? 0 : spacing), 0)
+        guard let field = parts.field else {
+            return Arrangement(isWrapped: false, fieldWidth: rowFieldWidth, fieldHeight: 0, rowHeight: controlsHeight)
         }
-        let fieldHeight = parts.field?.sizeThatFits(ProposedViewSize(width: fieldWidth, height: nil)).height ?? 0
-        return (fieldWidth, fieldHeight, controlsHeight)
+        // Plain text measures its line breaks reliably, where a vertical text field doesn't. Its
+        // width is the field's less the field's own padding and a margin, so the bar opens out a
+        // touch before the field itself would break the line, never after.
+        let textsWrap = parts.probe.map { probe in
+            let lineHeight = probe.sizeThatFits(.unspecified).height
+            let textWidth = max(rowFieldWidth - Constants.fieldPadding - Constants.breakMargin, 0)
+            return probe.sizeThatFits(ProposedViewSize(width: textWidth, height: nil)).height > lineHeight + Constants.tolerance
+        } ?? false
+        let isWrapped = forcesWrap || textsWrap
+        let rowFieldHeight = field.sizeThatFits(ProposedViewSize(width: rowFieldWidth, height: nil)).height
+        guard isWrapped else {
+            return Arrangement(isWrapped: false, fieldWidth: rowFieldWidth, fieldHeight: rowFieldHeight, rowHeight: controlsHeight)
+        }
+        let fieldHeight = field.sizeThatFits(ProposedViewSize(width: width, height: nil)).height
+        return Arrangement(isWrapped: true, fieldWidth: width, fieldHeight: fieldHeight, rowHeight: controlsHeight)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let parts = split(subviews)
-        let width = proposal.width ?? rowWidth(of: parts.leading + parts.trailing) + spacing * 2
-        let size = measure(parts, width: width)
-        let height = isWrapped ? size.fieldHeight + spacing + size.rowHeight : max(size.fieldHeight, size.rowHeight)
-        return CGSize(width: width, height: height)
+        let width = proposal.width ?? rowWidth(of: parts.leading + parts.trailing) + spacing
+        return CGSize(width: width, height: arrange(parts, width: width).height)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         let parts = split(subviews)
-        let size = measure(parts, width: bounds.width)
+        let arrangement = arrange(parts, width: bounds.width)
         let rowBottom = bounds.maxY
         var x = bounds.minX
         for control in parts.leading {
-            let controlSize = control.sizeThatFits(.unspecified)
-            control.place(at: CGPoint(x: x, y: rowBottom), anchor: .bottomLeading, proposal: ProposedViewSize(controlSize))
-            x += controlSize.width + spacing
+            let size = control.sizeThatFits(.unspecified)
+            control.place(at: CGPoint(x: x, y: rowBottom), anchor: .bottomLeading, proposal: ProposedViewSize(size))
+            x += size.width + spacing
         }
         if let field = parts.field {
-            let origin = isWrapped ? CGPoint(x: bounds.minX, y: bounds.minY) : CGPoint(x: x, y: rowBottom - size.fieldHeight)
-            field.place(at: origin, anchor: .topLeading, proposal: ProposedViewSize(width: size.fieldWidth, height: size.fieldHeight))
+            let fieldSize = ProposedViewSize(width: arrangement.fieldWidth, height: arrangement.fieldHeight)
+            if arrangement.isWrapped {
+                field.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: fieldSize)
+            } else {
+                // Flush after the leading controls, centred on the row.
+                let fieldX = parts.leading.isEmpty ? bounds.minX : x - spacing
+                field.place(at: CGPoint(x: fieldX, y: rowBottom - arrangement.rowHeight / 2), anchor: .leading, proposal: fieldSize)
+            }
         }
+        parts.probe?.place(at: bounds.origin, anchor: .topLeading, proposal: .zero)
         var trailingX = bounds.maxX
         for control in parts.trailing.reversed() {
-            let controlSize = control.sizeThatFits(.unspecified)
-            control.place(at: CGPoint(x: trailingX, y: rowBottom), anchor: .bottomTrailing, proposal: ProposedViewSize(controlSize))
-            trailingX -= controlSize.width + spacing
+            let size = control.sizeThatFits(.unspecified)
+            control.place(at: CGPoint(x: trailingX, y: rowBottom), anchor: .bottomTrailing, proposal: ProposedViewSize(size))
+            trailingX -= size.width + spacing
         }
+    }
+
+    private enum Constants {
+        // Rounding in a text's height that isn't a second line.
+        static let tolerance: CGFloat = 1
+        // The field's leading padding, which its text doesn't get to use.
+        static let fieldPadding: CGFloat = .spacing105x
+        static let breakMargin: CGFloat = .spacing1x
     }
 }
 
@@ -451,47 +491,8 @@ struct BrightPromptBarFieldKey: LayoutValueKey {
     static let defaultValue = false
 }
 
-extension View {
-    // Sets isWrapped once the text runs past one line of the field. Measured against the field's
-    // width from before it wrapped, so the wider wrapped field can't fit the line and flip it back.
-    func brightPromptWrapProbeV5(text: String, font: Font, isWrapped: Binding<Bool>) -> some View {
-        modifier(BrightPromptWrapProbe(text: text, font: font, isWrapped: isWrapped))
-    }
-}
-
-private struct BrightPromptWrapProbe: ViewModifier {
-    let text: String
-    let font: Font
-    @Binding var isWrapped: Bool
-
-    @State private var textWidth: CGFloat = 0
-    @State private var lineWidth: CGFloat = 0
-
-    func body(content: Content) -> some View {
-        content
-            .background(alignment: .leading) {
-                Text(text)
-                    .font(font)
-                    .lineLimit(1)
-                    .fixedSize()
-                    .hidden()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                        textWidth = width
-                        update()
-                    }
-            }
-            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
-                if !isWrapped { lineWidth = width }
-                update()
-            }
-            .onChange(of: text) { update() }
-    }
-
-    private func update() {
-        let wraps = !text.isEmpty && (text.contains("\n") || (lineWidth > 0 && textWidth > lineWidth))
-        guard wraps != isWrapped else { return }
-        withAnimation(.brightSnappy) { isWrapped = wraps }
-    }
+struct BrightPromptBarProbeKey: LayoutValueKey {
+    static let defaultValue = false
 }
 
 // Shared with the ask bar on inner screens, so the two sit and size alike.
@@ -508,9 +509,9 @@ enum BrightPromptBarMetrics {
 private enum Constants {
     static let height = BrightPromptBarMetrics.height
     static let inset = BrightPromptBarMetrics.inset
-    static let fieldInset: CGFloat = .spacing105x
+    static let fieldInset: CGFloat = .spacing1x
     static let maxLines = 5
-    static let thumbnailSize: CGFloat = .spacing10x * 2
+    static let thumbnailSize: CGFloat = .spacing10x + .spacing5x
     static let removeSize: CGFloat = .spacing3x
     static let placeholder = "Ask Lighthouse Anything"
 }
