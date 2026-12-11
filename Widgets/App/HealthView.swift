@@ -24,6 +24,7 @@ struct HealthView: View {
     @State private var openedWidget: HealthWidgetKindV5?
     @State private var hasShownSyncStatus = false
     @State private var refreshStart: Date?
+    @State private var refreshDoneText: String?
     @State private var hasTriggeredRefresh = false
 
     var body: some View {
@@ -222,7 +223,7 @@ struct HealthView: View {
         .onChange(of: pullOffset) { _, pull in
             if pull == 0 {
                 hasTriggeredRefresh = false
-            } else if pull >= Constants.refreshThreshold, refreshStart == nil, !hasTriggeredRefresh {
+            } else if pull >= Constants.refreshThreshold, !isRefreshShown, !hasTriggeredRefresh {
                 hasTriggeredRefresh = true
                 Task { await refresh() }
             }
@@ -236,29 +237,38 @@ struct HealthView: View {
     // Only the part of the gap the pull isn't already holding open, so the grid never jumps under the finger
     // and settles at the loader's height as the pull springs back.
     private var refreshHold: CGFloat {
-        refreshStart == nil ? 0 : max(0, Constants.refreshGap - pullOffset)
+        isRefreshShown ? max(0, Constants.refreshGap - pullOffset) : 0
+    }
+
+    private var isRefreshShown: Bool {
+        refreshStart != nil || refreshDoneText != nil
     }
 
     // Outside the scroll view, so the scroll and the loader never both move it.
     @ViewBuilder
     private var refreshLoader: some View {
-        if selectedPage == HomePage.health.rawValue, pullOffset > 0 || refreshStart != nil {
+        if selectedPage == HomePage.health.rawValue, pullOffset > 0 || isRefreshShown {
             HealthRefreshLoader(
                 progress: min(pullOffset / Constants.refreshThreshold, 1),
-                refreshStart: refreshStart
+                refreshStart: refreshStart,
+                doneText: refreshDoneText
             )
             .frame(height: pullOffset + refreshHold)
             .allowsHitTesting(false)
+            .transition(.scale.combined(with: .opacity))
         }
     }
 
     private func refresh() async {
         refreshStart = .now
         try? await Task.sleep(for: .seconds(Constants.refreshDuration))
-        withAnimation(.brightEaseInOut) {
+        withAnimation(.brightSpring) {
             refreshStart = nil
-        } completion: {
-            BrightToastPresenterV5.shared.success("Synced at \(Date.now.formatted(.brightTime))")
+            refreshDoneText = "Synced at \(Date.now.formatted(.brightTime))"
+        }
+        try? await Task.sleep(for: .seconds(Constants.refreshDoneDuration))
+        withAnimation(.brightEaseInOut) {
+            refreshDoneText = nil
         }
     }
 
@@ -268,8 +278,9 @@ struct HealthView: View {
         static let syncDuration: TimeInterval = 3
         static let logoSize: CGFloat = 22
         static let refreshThreshold: CGFloat = 100
-        static let refreshGap: CGFloat = HealthRefreshLoaderConstants.size + .spacing4x
+        static let refreshGap: CGFloat = HealthRefreshLoaderConstants.size + .spacing2x
         static let refreshDuration: TimeInterval = 2
+        static let refreshDoneDuration: TimeInterval = 1.6
         static let menuToggleDuration: TimeInterval = 0.25
         static let menuToggleBounce: Double = 0.02
     }

@@ -75,6 +75,8 @@ nonisolated extension CGFloat {
 
     static let squareCornerRadius: CGFloat = 14
 
+    static let markCornerRadius: CGFloat = 10
+
     static let barCornerRadius: CGFloat = 8
 
     func concentric(inset: CGFloat) -> CGFloat {

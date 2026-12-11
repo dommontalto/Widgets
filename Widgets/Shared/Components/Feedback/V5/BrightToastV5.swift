@@ -253,8 +253,8 @@ private struct BrightToastV5: View {
                 .contentTransition(.numericText())
                 .brightShimmerV5(isActive: kind == .loading)
         }
-        .padding(.vertical, .spacing05x)
-        .padding(.leading, .spacing105x)
+        // The same inset on the leading side as above and below, so the icon sits concentric with the pill's end.
+        .padding([.vertical, .leading], .spacing05x)
         .padding(.trailing, .spacing2x)
     }
 
