@@ -347,6 +347,10 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
             }
         }
         .accessibilityLabel(action.label)
+        // Plain glass and the solid fill are different looks, so the sparkles crossfade between
+        // them as the suggestions open and close.
+        .id(isSuggesting)
+        .transition(.opacity)
         .symbolEffect(.variableColor.iterative, isActive: action == .dictating)
         .brightHapticV5(.light, trigger: isSuggesting)
         .contentTransition(.symbolEffect(.replace.upUp))

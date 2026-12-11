@@ -7,8 +7,12 @@
 
 import SwiftUI
 
+// Lighthouse over the app: a wave opens from the source and Lighthouse fades in behind it. Closing
+// fades Lighthouse out and hands over at once: the cover goes, so the app takes taps again, and the
+// app plays the closing wave, sparkles and all, with LighthouseWaveClose.
 struct LighthouseWaveCover<Content: View>: View {
     let source: CGRect
+    // Called once Lighthouse has faded out; the presenter dismisses the cover and plays the close.
     let onClosed: () -> Void
     @ViewBuilder let content: (_ close: @escaping () -> Void) -> Content
 
@@ -19,13 +23,13 @@ struct LighthouseWaveCover<Content: View>: View {
 
     var body: some View {
         ZStack {
-            wave(Self.sweepStyle, revealed: .defaultBackground)
+            LighthouseWave.layer(LighthouseWave.sweepStyle, isRevealed: isRevealed, source: source, revealed: .defaultBackground)
 
             content(close)
                 .opacity(isContentShown ? .opaque : .zero)
                 .allowsHitTesting(isContentShown)
 
-            wave(Self.glowStyle, revealed: .clear, onFinish: finished)
+            LighthouseWave.layer(LighthouseWave.glowStyle, isRevealed: isRevealed, source: source, revealed: .clear)
         }
         .task {
             isRevealed = true
@@ -35,27 +39,43 @@ struct LighthouseWaveCover<Content: View>: View {
     }
 
     private func close() {
-        withAnimation(.brightEaseInOut) { isContentShown = false }
-        isRevealed = false
-        Task {
-            try? await Task.sleep(for: LighthouseWaveCoverConstants.closeHandoff)
-            finishClosing()
-        }
-    }
-
-    private func finished() {
-        if !isRevealed {
-            finishClosing()
-        }
-    }
-
-    private func finishClosing() {
         guard !hasClosed else { return }
         hasClosed = true
-        onClosed()
+        withAnimation(.brightEaseInOut) { isContentShown = false }
+        Task {
+            try? await Task.sleep(for: LighthouseWaveCoverConstants.contentFade)
+            onClosed()
+        }
     }
+}
 
-    private func wave(_ style: DistortionWaveStyle, revealed: Color, onFinish: (() -> Void)? = nil) -> some View {
+// Lighthouse's closing wave, played over the app once the cover has gone. It starts fully covered,
+// as the cover left it, and takes no touches, so the app is usable while it and its sparkles play out.
+struct LighthouseWaveClose: View {
+    let source: CGRect
+    let onFinished: () -> Void
+
+    @State private var isRevealed = true
+
+    var body: some View {
+        ZStack {
+            LighthouseWave.layer(LighthouseWave.sweepStyle, isRevealed: isRevealed, source: source, revealed: .defaultBackground)
+
+            LighthouseWave.layer(LighthouseWave.glowStyle, isRevealed: isRevealed, source: source, revealed: .clear, onFinish: onFinished)
+        }
+        .allowsHitTesting(false)
+        .task { isRevealed = false }
+    }
+}
+
+enum LighthouseWave {
+    static func layer(
+        _ style: DistortionWaveStyle,
+        isRevealed: Bool,
+        source: CGRect,
+        revealed: Color,
+        onFinish: (() -> Void)? = nil
+    ) -> some View {
         DistortionWave(
             isRevealed: isRevealed,
             source: source,
@@ -91,7 +111,7 @@ struct LighthouseWaveCover<Content: View>: View {
         return style
     }
 
-    private static var sweepStyle: DistortionWaveStyle {
+    static var sweepStyle: DistortionWaveStyle {
         var style = timing
         style.strength = .zero
         style.rimStrength = .zero
@@ -100,7 +120,7 @@ struct LighthouseWaveCover<Content: View>: View {
         return style
     }
 
-    private static var glowStyle: DistortionWaveStyle {
+    static var glowStyle: DistortionWaveStyle {
         timing
     }
 }
@@ -118,5 +138,6 @@ private enum LighthouseWaveCoverConstants {
     static let returnSpeed = 3.5
     static let contentDelay: Duration = .milliseconds(600)
     static let reducedContentDelay: Duration = .milliseconds(300)
-    static let closeHandoff: Duration = .milliseconds(650)
+    // Lighthouse's own fade out, after which the cover hands the close to the app.
+    static let contentFade: Duration = .milliseconds(300)
 }

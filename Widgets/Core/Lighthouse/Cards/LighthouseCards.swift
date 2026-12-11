@@ -543,7 +543,7 @@ struct LighthouseCardView: View {
         switch state {
         case .pending, .failed:
             VStack(alignment: .leading, spacing: .spacing1x) {
-                BrightPillButton(action.label, buttonSize: .medium) { onDecide(action, .confirm) }
+                BrightTextButtonV5(action.label) { onDecide(action, .confirm) }
                     .accessibilityIdentifier("lighthouse.card.confirm")
                     .frame(maxWidth: .infinity)
                 if case let .failed(reason) = state {

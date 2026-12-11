@@ -23,11 +23,13 @@ struct MainDockView: View {
     @State private var isMenuExpanded = false
     @State private var isInnerScreenOpen = false
     @State private var plusFrame = CGRect.zero
-    @State private var askBarFrame = CGRect.zero
+    @State private var askBarAnchors = LighthouseAskBarAnchors()
     @State private var isAskBarTyping = false
     @State private var askBarHeight = BrightPromptBarMetrics.height
     @State private var askBarText = ""
     @State private var askBarAttachments: [BrightChatAttachment] = []
+    // Where Lighthouse's closing wave folds into, while the app plays it after the cover has gone.
+    @State private var closingWaveSource: CGRect?
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -37,14 +39,20 @@ struct MainDockView: View {
 
             if showsAskBar {
                 LighthouseAskBar(model: lighthouse.selectedModel, topics: lighthouse.suggestionTopics, text: $askBarText, attachments: $askBarAttachments) {
-                    openLighthouse(prompt: nil, from: askBarSource)
-                } onAsk: { question, attachments in
-                    openLighthouse(prompt: question, attachments: attachments, from: askBarSource)
+                    openLighthouse(prompt: nil, from: .orb)
+                } onAsk: { question, attachments, source in
+                    openLighthouse(prompt: question, attachments: attachments, from: source.map { .frame($0) } ?? .button)
                 }
-                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { askBarFrame = $0 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 // Held above the tab view while it leaves; a ZStack drops a removed view's order, so it slid away unseen.
                 .zIndex(1)
+            }
+
+            if let closingWaveSource {
+                LighthouseWaveClose(source: closingWaveSource) {
+                    self.closingWaveSource = nil
+                }
+                .zIndex(2)
             }
         }
         .animation(.brightEaseInOut, value: showsAskBar)
@@ -61,6 +69,9 @@ struct MainDockView: View {
         }
         .onPreferenceChange(LighthouseAskBarTypingKey.self) { isAskBarTyping = $0 }
         .onPreferenceChange(LighthouseAskBarHeightKey.self) { askBarHeight = $0 }
+        .onPreferenceChange(LighthouseAskBarAnchorsKey.self) { anchors in
+            if anchors != LighthouseAskBarAnchors() { askBarAnchors = anchors }
+        }
         // A downward swipe anywhere pulls the keyboard down with the finger, as it does in Lighthouse.
         .brightKeyboardDismissDragV5(isActive: isAskBarTyping)
         // The plus is a tab of its own: undo the switch to it with the tab bar's
@@ -83,7 +94,12 @@ struct MainDockView: View {
 
     // Lighthouse at full height over the whole app.
     private func lighthouseScreen(_ request: LighthouseRequest) -> some View {
-        LighthouseWaveCover(source: request.source, onClosed: { present(nil) }) { close in
+        // Opened from the inner screens' bar, it folds back into the bar's orb, bottom left.
+        // The close plays here over the app, so the app takes taps as soon as Lighthouse has faded.
+        LighthouseWaveCover(source: source(of: request)) {
+            closingWaveSource = request.askBarOrigin == nil ? source(of: request) : askBarAnchors.orb
+            present(nil)
+        } content: { close in
             LighthouseScreen(viewModel: lighthouse, onClose: close)
         }
         .presentationBackground(.clear)
@@ -120,11 +136,6 @@ struct MainDockView: View {
         selectedTab == .home && isInnerScreenOpen
     }
 
-    // The middle of the bar, as a square, so the wave rises from a point rather than the bar's whole width.
-    private var askBarSource: CGRect {
-        askBarFrame.insetBy(dx: max((askBarFrame.width - askBarFrame.height) / 2, 0), dy: 0)
-    }
-
     private func openLighthouse(_ action: LighthouseAction?) {
         guard lighthouseRequest == nil else { return }
         lighthouse.startNewChat()
@@ -132,13 +143,15 @@ struct MainDockView: View {
         present(LighthouseRequest(source: plusFrame))
     }
 
-    private func openLighthouse(prompt: String?, attachments: [BrightChatAttachment] = [], from source: CGRect) {
+    // From the inner screens' bar: the wave opens from the orb, the round button or a picked
+    // suggestion, and folds back into the orb on closing.
+    private func openLighthouse(prompt: String?, attachments: [BrightChatAttachment] = [], from origin: AskBarOrigin) {
         guard lighthouseRequest == nil else { return }
         lighthouse.startNewChat()
         if let prompt, !prompt.isEmpty || !attachments.isEmpty {
             lighthouse.send(prompt, attachments: attachments)
         }
-        present(LighthouseRequest(source: source))
+        present(LighthouseRequest(source: .zero, askBarOrigin: origin))
     }
 
     // The wave brings Lighthouse in and takes it away, so the cover itself neither slides up nor down.
@@ -151,6 +164,24 @@ struct MainDockView: View {
     private struct LighthouseRequest: Identifiable {
         let id = UUID()
         let source: CGRect
+        var askBarOrigin: AskBarOrigin?
+    }
+
+    // Where on the inner screens' bar Lighthouse opened from. The orb and the button are read live:
+    // opening puts the keyboard away, so the wave rises from where they settle at the bottom.
+    private enum AskBarOrigin: Equatable {
+        case orb
+        case button
+        case frame(CGRect)
+    }
+
+    private func source(of request: LighthouseRequest) -> CGRect {
+        switch request.askBarOrigin {
+        case .orb: askBarAnchors.orb
+        case .button: askBarAnchors.button
+        case let .frame(frame): frame
+        case nil: request.source
+        }
     }
 
     private var tabView: some View {

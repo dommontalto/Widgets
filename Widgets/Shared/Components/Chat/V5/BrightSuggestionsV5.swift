@@ -43,9 +43,13 @@ struct BrightSuggestionsV5: View {
     var count = Constants.defaultCount
     var opensOnAppear: BrightSuggestionTopic.ID?
     var onIntroChange: ((Bool) -> Void)?
+    // Where the picked prompt's icon sits in the window, told just before onSelect, so what it opens
+    // can grow from there.
+    var onPickFrame: ((CGRect) -> Void)?
     @Binding var openID: BrightSuggestionTopic.ID?
     let onSelect: (String) -> Void
 
+    @State private var iconFrames: [String: CGRect] = [:]
     @State private var shown: [BrightSuggestionTopic.ID: [String]] = [:]
     @State private var deals = 0
     @State private var jiggles = 0
@@ -77,6 +81,7 @@ struct BrightSuggestionsV5: View {
                                 Image(systemName: topic.systemImage)
                                     .font(.standardSFPro(size: .body2, weight: .semibold))
                                     .frame(width: Constants.iconWidth, alignment: .trailing)
+                                    .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { iconFrames[topic.title] = $0 }
 
                                 BrightText(topic.title, size: .subheading2, weight: .semibold)
 
@@ -162,7 +167,7 @@ struct BrightSuggestionsV5: View {
             ForEach(Array(prompts.enumerated()), id: \.element) { index, prompt in
                 Button {
                     openID = nil
-                    onSelect(prompt)
+                    pick(prompt)
                 } label: {
                     row(prompt, systemImage: Constants.promptSymbol, color: .textColor)
                 }
@@ -191,6 +196,7 @@ struct BrightSuggestionsV5: View {
                 .font(.standardSFPro(size: .body2, weight: .semibold))
                 .foregroundStyle(Color.lightTextColor)
                 .frame(width: Constants.iconWidth, alignment: .trailing)
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { iconFrames[title] = $0 }
 
             BrightText(title, size: .subheading2, color: color)
                 .lineLimit(1)
@@ -201,10 +207,15 @@ struct BrightSuggestionsV5: View {
         .contentShape(Rectangle())
     }
 
+    private func pick(_ prompt: String) {
+        if let frame = iconFrames[prompt] { onPickFrame?(frame) }
+        onSelect(prompt)
+    }
+
     private func toggle(_ topic: BrightSuggestionTopic) {
         if topic.sendsTitle {
             openID = nil
-            onSelect(topic.title)
+            pick(topic.title)
         } else if openID == topic.id {
             openID = nil
         } else {

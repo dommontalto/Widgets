@@ -17,29 +17,32 @@ struct LighthouseAskBar: View {
     @Binding var text: String
     @Binding var attachments: [BrightChatAttachment]
     let onOpen: () -> Void
-    let onAsk: (String, [BrightChatAttachment]) -> Void
+    // The question, its attachments, and where in the window a picked suggestion was; nil when it
+    // was sent with the button.
+    let onAsk: (String, [BrightChatAttachment], CGRect?) -> Void
 
     @State private var attachmentSource: BrightChatAttachmentSource?
     @State private var showsTopics = false
     @State private var openTopicID: BrightSuggestionTopic.ID?
     @FocusState private var isFocused: Bool
-    @State private var barHeight = BrightPromptBarMetrics.height
+    @State private var barFrame = CGRect.zero
+    @State private var pickedFrame = CGRect.zero
 
 
     var body: some View {
         VStack(spacing: .spacing1x) {
             if showsTopics {
-                BrightSuggestionsV5(topics: topics, openID: $openTopicID) { prompt in
+                BrightSuggestionsV5(topics: topics, onPickFrame: { pickedFrame = $0 }, openID: $openTopicID) { prompt in
                     isFocused = false
                     showsTopics = false
-                    onAsk(prompt, [])
+                    onAsk(prompt, [], Self.square(around: pickedFrame))
                 }
                 .transition(.opacity)
             }
 
             bar
+                .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { barFrame = $0 }
                 .padding(.horizontal, BrightPromptBarMetrics.margin)
-                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { barHeight = $0 }
         }
         .padding(.bottom, BrightPromptBarMetrics.bottomGap)
         .brightSuggestionsBackdropV5(isShown: showsTopics, isTopicOpen: openTopicID != nil) {
@@ -52,10 +55,29 @@ struct LighthouseAskBar: View {
         // Measured from the screen's bottom edge, as in Lighthouse, not from above the home indicator.
         .ignoresSafeArea(.container, edges: .bottom)
         .preference(key: LighthouseAskBarTypingKey.self, value: isFocused)
-        .preference(key: LighthouseAskBarHeightKey.self, value: barHeight)
+        .preference(key: LighthouseAskBarHeightKey.self, value: barFrame.height)
+        .preference(key: LighthouseAskBarAnchorsKey.self, value: anchors)
         .animation(.brightEaseInOut, value: showsTopics)
         .animation(.brightEaseInOut, value: openTopicID)
         .lighthouseAttachmentPickers(source: $attachmentSource, attachments: $attachments)
+    }
+
+    // The orb at the bar's bottom left and the round button at its bottom right, in the window, for
+    // Lighthouse's wave to open from and fold back into.
+    private var anchors: LighthouseAskBarAnchors {
+        let size = BrightButtonSizes.large.rawValue
+        let inset = BrightPromptBarMetrics.inset
+        let y = barFrame.maxY - inset - size
+        return LighthouseAskBarAnchors(
+            orb: CGRect(x: barFrame.minX + inset, y: y, width: size, height: size),
+            button: CGRect(x: barFrame.maxX - inset - size, y: y, width: size, height: size)
+        )
+    }
+
+    // A square on the picked prompt's icon, so the wave rises from a point.
+    private static func square(around frame: CGRect) -> CGRect {
+        let side = max(frame.width, frame.height)
+        return CGRect(x: frame.midX - side / 2, y: frame.midY - side / 2, width: side, height: side)
     }
 
     private var bar: some View {
@@ -100,7 +122,7 @@ struct LighthouseAskBar: View {
         let sent = attachments
         isFocused = false
         showsTopics = false
-        onAsk(question, sent)
+        onAsk(question, sent, nil)
         Task { @MainActor in
             text = ""
             attachments = []
@@ -137,6 +159,20 @@ extension EnvironmentValues {
     @Entry var lighthouseAskBarHeight: CGFloat = BrightPromptBarMetrics.height
 }
 
+struct LighthouseAskBarAnchors: Equatable {
+    var orb = CGRect.zero
+    var button = CGRect.zero
+}
+
+struct LighthouseAskBarAnchorsKey: PreferenceKey {
+    static let defaultValue = LighthouseAskBarAnchors()
+
+    static func reduce(value: inout LighthouseAskBarAnchors, nextValue: () -> LighthouseAskBarAnchors) {
+        let next = nextValue()
+        if next != LighthouseAskBarAnchors() { value = next }
+    }
+}
+
 struct LighthouseAskBarHeightKey: PreferenceKey {
     static let defaultValue = BrightPromptBarMetrics.height
 
@@ -158,7 +194,7 @@ struct LighthouseAskBarTypingKey: PreferenceKey {
     @Previewable @State var text = ""
     @Previewable @State var attachments: [BrightChatAttachment] = []
 
-    LighthouseAskBar(model: .chatGPT, topics: BrightSuggestionsDemo.topics, text: $text, attachments: $attachments, onOpen: {}, onAsk: { _, _ in })
+    LighthouseAskBar(model: .chatGPT, topics: BrightSuggestionsDemo.topics, text: $text, attachments: $attachments, onOpen: {}, onAsk: { _, _, _ in })
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(Color.defaultBackground)
 }
