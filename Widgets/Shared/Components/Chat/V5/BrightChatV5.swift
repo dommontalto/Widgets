@@ -154,16 +154,13 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
     // True once the thread is scrolled up past the latest message, so the
     // arrow that jumps back down has a reason to show.
     @State private var isAwayFromBottom = false
-    // What the thread shows between the top and the input card, the rows'
-    // height and where the last question starts: the gap under the rows lets
-    // that question scroll to the top however short its answer, so the answer
-    // reads down from it instead of the thread chasing its end.
+    // The tallest the scroll view has been, insets and all: the latest turn
+    // is at least this tall, so its question can always scroll to the top
+    // however short the answer, and the answer reads down from it.
     @State private var gapViewportHeight: CGFloat = 0
     @State private var viewport = BrightChatViewport()
-    @State private var rowsHeight: CGFloat = 0
-    @State private var lastQuestionTop: CGFloat?
-    // A question just sent or opened, scrolled to the top again while the gap
-    // under it is still being laid out.
+    // A question just sent or opened, kept at the top while the keyboard
+    // goes away and the reply starts.
     @State private var pendingQuestionID: UUID?
 
     // The message currently flying out of the input field: the newest question,
@@ -217,11 +214,15 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
         messages.last { $0.kind == .user }?.id
     }
 
-    // Room under the rows for the last question to reach the top, less a
-    // margin so it doesn't sit flush against the edge.
-    private var questionGap: CGFloat {
-        guard lastQuestionID != nil, let lastQuestionTop else { return .spacing0x }
-        return max(.spacing0x, gapViewportHeight - (rowsHeight - lastQuestionTop) - .spacing3x)
+    // Where the latest turn starts: its question, or the end with none.
+    private var turnStart: Int {
+        messages.lastIndex { $0.kind == .user } ?? messages.endIndex
+    }
+
+    // Tall enough that, with the turn at the top, the thread still reaches
+    // the bottom: nothing below it has to be scrolled into place.
+    private var turnMinHeight: CGFloat {
+        lastQuestionID == nil ? .spacing0x : max(.spacing0x, gapViewportHeight - .spacing3x)
     }
 
     private var readableCount: Int {
@@ -235,30 +236,44 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             ScrollView(showsIndicators: false) {
                 VStack(spacing: .spacing0x) {
                     VStack(spacing: .spacing3x) {
-                        ForEach(messages) { message in
+                        ForEach(messages[..<turnStart]) { message in
                             row(for: message)
                                 .id(message.id)
-                                .onGeometryChange(for: CGFloat.self) { proxy in
-                                    proxy.frame(in: .named(Constants.contentSpace)).minY
-                                } action: { top in
-                                    if message.id == lastQuestionID { lastQuestionTop = top }
-                                }
+                        }
+                    }
+                    .padding(.top, turnStart == 0 ? .spacing0x : .spacing3x)
+
+                    // The latest question and its reply, scrolled to the top on send.
+                    VStack(spacing: .spacing3x) {
+                        ForEach(messages[turnStart...]) { message in
+                            row(for: message)
+                                .id(message.id)
                         }
 
                         if isThinking, showsThinkingOrb {
                             thinkingIndicator
                         }
+
+                        // The end of what's written, which the keyboard lifts above itself.
+                        Color.clear
+                            .frame(height: .spacing0x)
+                            .id(Constants.endID)
+                            .onGeometryChange(for: CGFloat.self) { $0.frame(in: .scrollView).maxY } action: {
+                                viewport.endBottom = $0
+                            }
                     }
-                    .padding(.spacing3x)
-                    .animation(.brightSnappy, value: messages)
-                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { rowsHeight = $0 }
+                    .padding(.top, .spacing3x)
+                    .frame(minHeight: turnMinHeight, alignment: .top)
+                    .id(Constants.turnID)
 
                     // Sits under the padding, so scrolling to it lands on the
                     // true end of the content with nothing left to drag.
                     Color.clear
-                        .frame(height: questionGap)
+                        .frame(height: .spacing3x)
                         .id(Constants.bottomID)
                 }
+                .padding(.horizontal, .spacing3x)
+                .animation(.brightSnappy, value: messages)
                 .coordinateSpace(.named(Constants.contentSpace))
                 .containerRelativeFrame(.horizontal)
             }
@@ -283,13 +298,24 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                 bottomEdgeProgress = progress
             }
             .brightEdgeV5(progress: messages.isEmpty ? .zero : bottomEdgeProgress)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.height } action: { _, height in
+                gapViewportHeight = max(gapViewportHeight, height)
+            }
             .onScrollGeometryChange(for: CGFloat.self) { geo in
-                geo.containerSize.height - geo.contentInsets.top - geo.contentInsets.bottom
-            } action: { _, height in
-                viewport.height = height
-                // A send puts the keyboard away as the question lands, so the
-                // gap keeps growing with the screen until the question settles.
-                if gapViewportHeight == 0 || pendingQuestionID != nil { gapViewportHeight = height }
+                geo.containerSize.height - geo.contentInsets.bottom
+            } action: { old, visibleBottom in
+                // The keyboard going away after a send moves the top; follow it.
+                if pendingQuestionID != nil {
+                    withAnimation(.brightSnappy) { proxy.scrollTo(Constants.turnID, anchor: .top) }
+                    return
+                }
+                // The keyboard coming up over the end of the thread, or just
+                // below it, lifts that end above the keyboard.
+                let end = viewport.endBottom
+                if isTyping.wrappedValue, visibleBottom < old, end > visibleBottom,
+                   end < old + Constants.awayFromBottomThreshold {
+                    withAnimation(.brightSnappy) { proxy.scrollTo(Constants.endID, anchor: .bottom) }
+                }
             }
             // Sits just above the input card, riding the keyboard with it.
 //            .overlay(alignment: .bottom) {
@@ -319,29 +345,23 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                 let added = isOpened ? messages[...] : messages.dropFirst(old.count)
                 if let question = added.last(where: { $0.kind == .user }) {
                     flight.land()
-                    gapViewportHeight = viewport.height
                     pendingQuestionID = question.id
+                    // Once the keyboard is away and the reply's first rows are in,
+                    // put the question at the top one last time.
                     Task { @MainActor in
                         try? await Task.sleep(for: Constants.questionSettle)
-                        if pendingQuestionID == question.id { pendingQuestionID = nil }
+                        guard pendingQuestionID == question.id else { return }
+                        withAnimation(.brightSnappy) { proxy.scrollTo(Constants.turnID, anchor: .top) }
+                        pendingQuestionID = nil
                     }
                     if isOpened {
-                        proxy.scrollTo(question.id, anchor: .top)
+                        proxy.scrollTo(Constants.turnID, anchor: .top)
                     } else {
-                        withAnimation(.brightSnappy) { proxy.scrollTo(question.id, anchor: .top) }
+                        withAnimation(.brightSnappy) { proxy.scrollTo(Constants.turnID, anchor: .top) }
                     }
-                } else if !added.isEmpty, !isAwayFromBottom {
+                } else if !added.isEmpty, !isAwayFromBottom, lastQuestionID == nil {
                     withAnimation(.brightSnappy) { proxy.scrollTo(Constants.bottomID, anchor: .bottom) }
                 }
-            }
-            .onChange(of: questionGap) {
-                guard let id = pendingQuestionID else { return }
-                withAnimation(.brightSnappy) { proxy.scrollTo(id, anchor: .top) }
-            }
-            // Opening the keyboard near the end keeps the latest message in view above it.
-            .onChange(of: isTyping.wrappedValue) { _, isTyping in
-                guard isTyping, !messages.isEmpty, !isAwayFromBottom else { return }
-                withAnimation(.brightSnappy) { proxy.scrollTo(Constants.bottomID, anchor: .bottom) }
             }
             .onChange(of: isThinking) { _, isThinking in
                 guard isThinking, showsThinkingOrb else { return }
@@ -784,7 +804,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
 
 // Outside the struct: a generic type cannot hold static stored properties.
 private final class BrightChatViewport {
-    var height: CGFloat = 0
+    var endBottom: CGFloat = 0
 }
 
 private enum Constants {
@@ -792,12 +812,14 @@ private enum Constants {
     // reread the last reply shouldn't summon it, only a real scroll back.
     static let awayFromBottomThreshold: CGFloat = .spacing12x * 4
     static let bottomID = "bottom"
+    static let turnID = "turn"
+    static let endID = "end"
     static let contentSpace = "brightChatContent"
     // A send adds the question and the reply under it.
     static let sentRows = 2
     // Long enough for the rows and the gap under them to settle, short of
     // the first words of an answer.
-    static let questionSettle: Duration = .milliseconds(600)
+    static let questionSettle: Duration = .milliseconds(900)
     static let orbSize: CGFloat = 64
     static let scrollButtonOffset: CGFloat = -.spacing2x
     // The speed dialled in on orbs.jakubantalik.com — multiplies the orb's
