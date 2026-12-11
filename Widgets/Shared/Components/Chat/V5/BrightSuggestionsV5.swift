@@ -12,6 +12,7 @@ struct BrightSuggestionTopic: Identifiable, Hashable {
     var isFixed = false
     // A fixed topic shows its first few prompts unless this lists them all.
     var showsAll = false
+    var sendsTitle = false
 
     var id: String { title }
 }
@@ -50,10 +51,10 @@ struct BrightSuggestionsV5: View {
     // Where the row sat before a topic opened, so closing it lands back there
     // instead of jumping to the first topic.
     @State private var rowOffset: CGFloat = .zero
-    @State private var rowWidth: CGFloat = .zero
     // Where each topic starts along the row, to slide the open one under its prompts.
     @State private var topicStarts: [BrightSuggestionTopic.ID: CGFloat] = [:]
     @State private var hasAutoOpened = false
+    @State private var openShift: CGFloat = .zero
     @State private var isIntro = false
 
     var body: some View {
@@ -76,6 +77,13 @@ struct BrightSuggestionsV5: View {
                                     .frame(width: Constants.iconWidth, alignment: .trailing)
 
                                 BrightText(topic.title, size: .subheading2, weight: .semibold)
+
+                                if !topic.sendsTitle {
+                                    Image(systemName: "chevron.right")
+                                        .font(.standardSFPro(size: .body4, weight: .semibold))
+                                        .foregroundStyle(Color.lightTextColor)
+                                        .rotationEffect(.degrees(openID == topic.id ? -90 : 0))
+                                }
                             }
                             .foregroundStyle(Color.textColor)
                             .padding(.vertical, .spacing2x)
@@ -97,21 +105,21 @@ struct BrightSuggestionsV5: View {
                         // The others fade out in place rather than leaving the row,
                         // so it never reflows and closing lands back where it was.
                         .opacity(openID == nil || openID == topic.id ? .opaque : .zero)
+                        .animation(openID == nil ? .brightSnappy.delay(Constants.fadeBackDelay) : .brightSnappy, value: openID)
                         .allowsHitTesting(openID == nil || openID == topic.id)
+                        .offset(x: openID == topic.id ? openShift : .zero)
+                        .animation(.brightQuick, value: openShift)
+                        .animation(.brightQuick, value: openID)
                         .id(topic.id)
                     }
                 }
                 .coordinateSpace(.named(Constants.rowSpace))
-                // Room past the end, so even the last topic can slide to the start.
-                .padding(.trailing, openID == nil ? .zero : rowWidth)
                 .padding(.leading, .spacing4x - .spacing3x)
             }
             .scrollPosition($position)
+            .scrollDisabled(openID != nil)
             .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, offset in
                 if openID == nil { rowOffset = offset }
-            }
-            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, width in
-                rowWidth = width
             }
             .scrollIndicators(.hidden)
             .contentMargins(.horizontal, .spacing3x, for: .scrollContent)
@@ -120,7 +128,7 @@ struct BrightSuggestionsV5: View {
         .animation(.brightSnappy, value: openID)
         .onChange(of: openID) { old, new in
             guard old != nil, new == nil else { return }
-            withAnimation(.brightSnappy) { position.scrollTo(x: rowOffset) }
+            openShift = .zero
         }
         .brightHapticV5(.light, trigger: openID)
         .onAppear {
@@ -136,6 +144,7 @@ struct BrightSuggestionsV5: View {
             isIntro = true
             onIntroChange?(true)
             openID = opensOnAppear
+            slideToStart(opensOnAppear)
         }
         .onChange(of: openID) {
             guard isIntro, openID != opensOnAppear else { return }
@@ -191,13 +200,23 @@ struct BrightSuggestionsV5: View {
     }
 
     private func toggle(_ topic: BrightSuggestionTopic) {
-        if openID == topic.id {
+        if topic.sendsTitle {
+            openID = nil
+            onSelect(topic.title)
+        } else if openID == topic.id {
             openID = nil
         } else {
             openID = topic.id
             jiggles += 1
-            withAnimation(.brightSnappy) { position.scrollTo(x: topicStarts[topic.id] ?? .zero) }
+            slideToStart(topic.id)
         }
+    }
+
+    private func slideToStart(_ id: BrightSuggestionTopic.ID) {
+        var still = Transaction()
+        still.disablesAnimations = true
+        withTransaction(still) { position.scrollTo(x: rowOffset) }
+        openShift = rowOffset - (topicStarts[id] ?? .zero)
     }
 
     private func prompts(in topic: BrightSuggestionTopic) -> [String] {
@@ -218,6 +237,7 @@ struct BrightSuggestionsV5: View {
         static let rowSpace = "brightSuggestionsRow"
         static let iconWidth: CGFloat = .spacing205x
         static let openDelay: TimeInterval = 2
+        static let fadeBackDelay: TimeInterval = 0.15
         static let jiggleDelay = 0.12
         static let jiggleStep = 0.05
         static let jiggleShift: CGFloat = .spacing05x
@@ -267,7 +287,8 @@ enum BrightSuggestionsDemo {
                 "Nudge me to walk if steps are low",
                 "Track my mood against my sleep",
                 "Weekly check on my nutrition plan",
-            ]
+            ],
+            sendsTitle: true
         ),
         BrightSuggestionTopic(
             title: "Create a training plan",
@@ -282,22 +303,8 @@ enum BrightSuggestionsDemo {
                 "Plan a deload week for me",
                 "Lift my FTP by 10% this summer",
                 "Train around my cycle",
-            ]
-        ),
-        BrightSuggestionTopic(
-            title: "Impact analysis",
-            systemImage: "exclamationmark.magnifyingglass",
-            prompts: [
-                "How does alcohol affect my sleep?",
-                "Does afternoon caffeine keep me up?",
-                "Do late workouts raise my heart rate?",
-                "How does bad sleep hit my HRV?",
-                "Is screen time hurting my deep sleep?",
-                "Rest days vs active days on recovery",
-                "What has extra protein done for me?",
-                "How long does jet lag affect my sleep?",
-                "How does work stress show up in me?",
-            ]
+            ],
+            sendsTitle: true
         ),
     ]
 }

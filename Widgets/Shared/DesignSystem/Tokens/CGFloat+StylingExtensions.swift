@@ -79,6 +79,8 @@ nonisolated extension CGFloat {
 
     static let barCornerRadius: CGFloat = 8
 
+    static let dotCornerRadius: CGFloat = 5
+
     func concentric(inset: CGFloat) -> CGFloat {
         Swift.max(0, self - inset)
     }

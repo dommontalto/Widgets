@@ -1,18 +1,20 @@
 //
 //  BrightWeeklyComparisonWidgetV5.swift
-//  Bright
+//  Widgets
 //
 //  Created by Dom Montalto on 18/11/2026.
 //
 
 import SwiftUI
 
-struct BrightWeeklyComparisonSlotV5: Identifiable {
+struct BrightWeeklyComparisonSlotV5: Identifiable, Hashable {
     let id: Int
     let label: String
     let previous: Double?
     let current: Double?
     let isCurrent: Bool
+    var previousSplit: Double?
+    var currentSplit: Double?
 }
 
 struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
@@ -24,6 +26,8 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
     let previousTitle: String
     let currentTitle: String
     let changeSuffix: String
+    let parts: [BrightComparisonPartV5]
+    let valueGradient: [Color]?
     let accessory: Accessory
 
     init(
@@ -33,6 +37,8 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
         previousTitle: String = "Last week",
         currentTitle: String = "This week",
         changeSuffix: String = "this week",
+        parts: [BrightComparisonPartV5] = [],
+        valueGradient: [Color]? = nil,
         @ViewBuilder accessory: () -> Accessory
     ) {
         self.appearance = appearance
@@ -41,6 +47,8 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
         self.previousTitle = previousTitle
         self.currentTitle = currentTitle
         self.changeSuffix = changeSuffix
+        self.parts = parts
+        self.valueGradient = valueGradient
         self.accessory = accessory()
     }
 
@@ -94,6 +102,7 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
             change
                 .frame(maxWidth: .infinity)
         }
+        .animation(.brightBouncy, value: slots)
         .padding(.spacing3x)
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .modifier(BrightCardModifierV5(color: .defaultCards))
@@ -104,7 +113,7 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
             VStack(spacing: .spacing1x) {
                 HStack(alignment: .bottom, spacing: .spacing0x) {
                     ForEach(slots) { slot in
-                        bar(isCurrent ? slot.current : slot.previous)
+                        bar(isCurrent ? slot.current : slot.previous, split: isCurrent ? slot.currentSplit : slot.previousSplit, isCurrent: isCurrent)
                             .frame(maxWidth: .infinity)
                     }
                 }
@@ -131,6 +140,7 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
                 HStack(alignment: .firstTextBaseline, spacing: .spacing05x) {
                     BrightText(average.map(appearance.format) ?? "–", size: .standout1, color: isCurrent ? .textColor : .lightTextColor)
                         .monospacedDigit()
+                        .contentTransition(.numericText())
 
                     BrightText("\(unit) AVG", size: .body2, color: isCurrent ? .textColor : .lightTextColor)
                 }
@@ -153,17 +163,54 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
         .frame(height: BrightWeeklyComparisonConstants.lineWidth)
     }
 
-    private func bar(_ value: Double?) -> some View {
+    private func bar(_ value: Double?, split: Double?, isCurrent: Bool) -> some View {
         ZStack(alignment: .bottom) {
             Capsule()
                 .fill(Color.textColor.opacity(.minimalOpacity))
                 .frame(width: BrightWeeklyComparisonConstants.barWidth, height: BrightWeeklyComparisonConstants.plotHeight)
 
-            Capsule()
-                .fill(barStyle)
-                .frame(width: BrightWeeklyComparisonConstants.barWidth, height: height(for: value))
-                .opacity(value == nil ? CGFloat.zero : Double.opaque)
+            if parts.count == 2 {
+                ZStack(alignment: .bottom) {
+                    Capsule()
+                        .fill(splitFade(value: value, split: split))
+                        .frame(width: BrightWeeklyComparisonConstants.barWidth, height: height(for: value))
+
+                    Capsule()
+                        .fill(parts[0].color)
+                        .frame(width: BrightWeeklyComparisonConstants.barWidth, height: height(for: value.map { $0 - (split ?? 0) }))
+                }
+                .opacity(value == nil ? CGFloat.zero : isCurrent ? Double.opaque : Double.semiLowOpacity)
+            } else if let valueGradient {
+                LinearGradient(colors: valueGradient, startPoint: .top, endPoint: .bottom)
+                    .frame(width: BrightWeeklyComparisonConstants.barWidth, height: BrightWeeklyComparisonConstants.plotHeight)
+                    .mask(alignment: .bottom) {
+                        Capsule()
+                            .frame(width: BrightWeeklyComparisonConstants.barWidth, height: height(for: value))
+                    }
+                    .opacity(value == nil ? CGFloat.zero : Double.opaque)
+            } else {
+                Capsule()
+                    .fill(barStyle)
+                    .frame(width: BrightWeeklyComparisonConstants.barWidth, height: height(for: value))
+                    .opacity(value == nil ? CGFloat.zero : Double.opaque)
+            }
         }
+    }
+
+    private func splitFade(value: Double?, split: Double?) -> LinearGradient {
+        let color = parts[1].color
+        let share = min(max((split ?? 0) / max(value ?? 1, .leastNonzeroMagnitude), 0), 1)
+        let solid = min(share + BrightWeeklyComparisonConstants.splitSolidReach, 1)
+        let fade = min(solid + BrightWeeklyComparisonConstants.splitFadeReach, 1)
+        return LinearGradient(
+            stops: [
+                .init(color: color, location: 0),
+                .init(color: color, location: solid),
+                .init(color: color.opacity(.zero), location: fade),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+        )
     }
 
     private func marker(_ slot: Slot, isBright: Bool) -> some View {
@@ -181,13 +228,14 @@ struct BrightWeeklyComparisonWidgetV5<Accessory: View>: View {
         if let previousAverage, let currentAverage, previousAverage > 0 {
             let ratio = (currentAverage - previousAverage) / previousAverage
             HStack(spacing: .spacing05x) {
-                BrightText("\(abs(ratio).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body1, color: .lightTextColor)
-                    .monospacedDigit()
-
                 Image(systemName: ratio >= 0 ? "arrow.up" : "arrow.down")
                     .font(.standardSFPro(size: .body3, weight: .regular))
-                    .foregroundStyle(Color.lightTextColor)
+                    .foregroundStyle(ratio >= 0 ? Color.defaultGreen : Color.defaultRed)
+
+                BrightText("\(abs(ratio).formatted(.percent.precision(.fractionLength(0)))) \(changeSuffix.uppercased())", size: .body1, color: .lightTextColor)
+                    .monospacedDigit()
             }
+            .padding(.vertical, .spacing1x)
             .lineLimit(1)
         }
     }
@@ -213,7 +261,9 @@ extension BrightWeeklyComparisonWidgetV5 where Accessory == EmptyView {
         slots: [Slot],
         previousTitle: String = "Last week",
         currentTitle: String = "This week",
-        changeSuffix: String = "this week"
+        changeSuffix: String = "this week",
+        parts: [BrightComparisonPartV5] = [],
+        valueGradient: [Color]? = nil
     ) {
         self.init(
             appearance: appearance,
@@ -221,7 +271,9 @@ extension BrightWeeklyComparisonWidgetV5 where Accessory == EmptyView {
             slots: slots,
             previousTitle: previousTitle,
             currentTitle: currentTitle,
-            changeSuffix: changeSuffix
+            changeSuffix: changeSuffix,
+            parts: parts,
+            valueGradient: valueGradient
         ) {
             EmptyView()
         }
@@ -236,6 +288,8 @@ private enum BrightWeeklyComparisonConstants {
     static let minimumScale = 0.7
     static let gradientStart = 0.055
     static let gradientEnd = 0.25
+    static let splitSolidReach = 0.1
+    static let splitFadeReach = 0.25
 }
 
 #Preview {

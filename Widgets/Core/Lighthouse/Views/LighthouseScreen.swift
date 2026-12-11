@@ -82,7 +82,7 @@ struct LighthouseScreen: View {
     }
 
     private var suggestionTopics: [BrightSuggestionTopic] {
-        [startersTopic] + (screenTopic.map { [$0] } ?? []) + BrightSuggestionsDemo.topics
+        (screenTopic.map { [$0] } ?? []) + [startersTopic] + BrightSuggestionsDemo.topics
     }
 
     private var startersTopic: BrightSuggestionTopic {
@@ -242,7 +242,6 @@ struct LighthouseScreen: View {
         static let startersTitle = "Log"
         static let startersSymbol = "bolt.fill"
         static let starters = [
-            "Log Activity",
             "Log Hydration",
             "Log Nutrition",
             "Log Weight",
@@ -303,6 +302,10 @@ private struct LighthouseScreenPresentations: ViewModifier {
                     switch kind {
                     case .intake, .macros, .micros, .nutrition:
                         NutritionView()
+                    case .sleep:
+                        SleepView()
+                    case .water:
+                        HydrationView()
                     default:
                         BrightPageViewV5(title: kind.title) {
                             EmptyView()

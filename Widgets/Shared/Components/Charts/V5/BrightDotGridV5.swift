@@ -1,6 +1,6 @@
 //
 //  BrightDotGridV5.swift
-//  Bright
+//  Widgets
 //
 //  Copyright © 2026 Bryan Jordan. All rights reserved.
 //
@@ -40,12 +40,25 @@ struct BrightDotGridV5Key {
     }
 }
 
+enum BrightDotGridV5Shape {
+    case circle
+    case squircle
+
+    var shape: AnyShape {
+        switch self {
+        case .circle: AnyShape(Circle())
+        case .squircle: AnyShape(RoundedRectangle(cornerRadius: .dotCornerRadius, style: .continuous))
+        }
+    }
+}
+
 struct BrightDotGridV5: View {
     let columns: [[BrightDotGridV5Dot?]]
     let legend: [BrightDotGridV5Key]
     var selection: Binding<String?>? = nil
     var spacing: CGFloat = .spacing05x
     var ringColor: Color = .textColor
+    var dotShape: BrightDotGridV5Shape = .circle
 
     @State private var width: CGFloat = 0
     @State private var isHolding = false
@@ -59,7 +72,9 @@ struct BrightDotGridV5: View {
     var body: some View {
         VStack(alignment: .leading, spacing: .spacing3x) {
             grid
-            legendRow
+            if !legend.isEmpty {
+                legendRow
+            }
         }
     }
 
@@ -95,21 +110,22 @@ struct BrightDotGridV5: View {
         HStack(spacing: .spacing3x) {
             ForEach(legend, id: \.title) { key in
                 HStack(spacing: .spacing1x) {
-                    Circle()
+                    dotShape.shape
                         .fill(key.fill)
                         .frame(width: .spacing2x, height: .spacing2x)
                     BrightText(key.title, size: .body1, color: .lightTextColor)
                 }
             }
         }
+        .frame(maxWidth: .infinity)
     }
 
     private func dotView(_ dot: BrightDotGridV5Dot?, isRevealed: Bool) -> some View {
-        Circle()
+        dotShape.shape
             .fill(dot?.fill ?? AnyShapeStyle(Color.clear))
             .overlay {
                 if let reveal = dot?.revealFill {
-                    Circle()
+                    dotShape.shape
                         .fill(reveal)
                         .opacity(isRevealed ? .opaque : .zero)
                         .animation(.brightEaseInOut, value: isRevealed)
@@ -135,8 +151,8 @@ struct BrightDotGridV5: View {
             let size = isHolding ? Constants.fingerSize : cellSize + Constants.ringOutset
             Color.clear
                 .frame(width: size, height: size)
-                .modifier(BrightGlassEffectV5(shape: .circle, isClear: true, interactive: false))
-                .overlay(Circle().stroke(ringColor, lineWidth: Constants.ringWidth))
+                .modifier(BrightGlassEffectV5(shape: ringIsSquircle ? .cornerRadii(RectangleCornerRadii(topLeading: .dotCornerRadius, bottomLeading: .dotCornerRadius, bottomTrailing: .dotCornerRadius, topTrailing: .dotCornerRadius)) : .circle, isClear: true, interactive: false))
+                .overlay((ringIsSquircle ? dotShape.shape : AnyShape(Circle())).stroke(ringColor, lineWidth: Constants.ringWidth))
                 .shadow(color: ringColor.opacity(isHolding ? Constants.glowOpacity : 0), radius: isHolding ? Constants.glowRadius : 0)
                 .position(
                     x: CGFloat(position.column) * pitch + cellSize / 2,
@@ -146,6 +162,9 @@ struct BrightDotGridV5: View {
                 .transition(.scale(scale: 0.6).combined(with: .opacity))
         }
     }
+
+    // The held magnifier stays round whatever the dots are.
+    private var ringIsSquircle: Bool { dotShape == .squircle && !isHolding }
 
     private func position(of id: String) -> (column: Int, row: Int)? {
         for (column, dots) in columns.enumerated() {

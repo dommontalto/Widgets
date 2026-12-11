@@ -85,6 +85,10 @@ struct HealthView: View {
                     switch kind {
                     case .intake, .macros, .micros, .nutrition:
                         NutritionView()
+                    case .sleep:
+                        SleepView()
+                    case .water:
+                        HydrationView()
                     default:
                         BrightPageViewV5(title: kind.title) {
                             EmptyView()
