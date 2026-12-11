@@ -23,6 +23,8 @@ struct HealthView: View {
     @State private var showingDataLogs = false
     @State private var openedWidget: HealthWidgetKindV5?
     @State private var hasShownSyncStatus = false
+    @State private var refreshStart: Date?
+    @State private var hasTriggeredRefresh = false
 
     var body: some View {
         NavigationStack {
@@ -180,9 +182,10 @@ struct HealthView: View {
             case .waypoint:
                 WaypointView(onCheckIn: { onOpenLighthouse(.checkIn) })
             case .connect:
-                ConnectView { onOpenLighthouse(.ask($0)) }
+                ConnectView { onOpenLighthouse(.newChat($0)) }
             }
         }
+        .overlay(alignment: .top) { refreshLoader }
         .background(Color.defaultBackground.ignoresSafeArea())
         .environment(\.brightRevealReplay, revealReplay)
         .task { await showSyncStatus() }
@@ -215,6 +218,48 @@ struct HealthView: View {
                 .animation(.brightEaseInOut, value: editor.isEditing)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .padding(.top, refreshHold)
+        .onChange(of: pullOffset) { _, pull in
+            if pull == 0 {
+                hasTriggeredRefresh = false
+            } else if pull >= Constants.refreshThreshold, refreshStart == nil, !hasTriggeredRefresh {
+                hasTriggeredRefresh = true
+                Task { await refresh() }
+            }
+        }
+    }
+
+    private var pullOffset: CGFloat {
+        editor.isEditing ? 0 : max(0, -editor.scrollOffsetY)
+    }
+
+    // Only the part of the gap the pull isn't already holding open, so the grid never jumps under the finger
+    // and settles at the loader's height as the pull springs back.
+    private var refreshHold: CGFloat {
+        refreshStart == nil ? 0 : max(0, Constants.refreshGap - pullOffset)
+    }
+
+    // Outside the scroll view, so the scroll and the loader never both move it.
+    @ViewBuilder
+    private var refreshLoader: some View {
+        if selectedPage == HomePage.health.rawValue, pullOffset > 0 || refreshStart != nil {
+            HealthRefreshLoader(
+                progress: min(pullOffset / Constants.refreshThreshold, 1),
+                refreshStart: refreshStart
+            )
+            .frame(height: pullOffset + refreshHold)
+            .allowsHitTesting(false)
+        }
+    }
+
+    private func refresh() async {
+        refreshStart = .now
+        try? await Task.sleep(for: .seconds(Constants.refreshDuration))
+        withAnimation(.brightEaseInOut) {
+            refreshStart = nil
+        } completion: {
+            BrightToastPresenterV5.shared.success("Synced at \(Date.now.formatted(.brightTime))")
+        }
     }
 
     private enum Constants {
@@ -222,6 +267,9 @@ struct HealthView: View {
         static let syncStatusDelay: TimeInterval = 1
         static let syncDuration: TimeInterval = 3
         static let logoSize: CGFloat = 22
+        static let refreshThreshold: CGFloat = 100
+        static let refreshGap: CGFloat = HealthRefreshLoaderConstants.size + .spacing4x
+        static let refreshDuration: TimeInterval = 2
         static let menuToggleDuration: TimeInterval = 0.25
         static let menuToggleBounce: Double = 0.02
     }

@@ -1,6 +1,8 @@
 //
 //  LighthouseAskBar.swift
-//  Widgets
+//  Bright
+//
+//  Created by Dom Montalto on 1/12/2026.
 //
 
 import SwiftUI
@@ -8,17 +10,18 @@ import SwiftUI
 // Stands where the dock was on inner screens, running through questions to ask: a tap anywhere opens
 // Lighthouse, and send asks the question showing.
 struct LighthouseAskBar: View {
+    let model: LighthouseModel
+    let prompts: [String]
     let onOpen: () -> Void
     let onSend: (String) -> Void
 
-    @AppStorage(Constants.modelKey) private var model = LighthouseModel.chatGPT
     @State private var promptIndex = 0
 
     // The room a screen leaves under its content so the last of it scrolls clear of the bar.
     static let clearance: CGFloat = Constants.height + .spacing2x
 
     private var prompt: String {
-        Constants.prompts[promptIndex % Constants.prompts.count]
+        prompts.isEmpty ? "" : prompts[promptIndex % prompts.count]
     }
 
     var body: some View {
@@ -32,12 +35,13 @@ struct LighthouseAskBar: View {
 
             ZStack {
                 LighthouseAskBarPrompt(text: prompt) {
+                    guard prompts.count > 1 else { return }
                     withAnimation(.brightSnappy) {
-                        promptIndex = (promptIndex + 1) % Constants.prompts.count
+                        promptIndex = (promptIndex + 1) % prompts.count
                     }
                 }
                 .id(promptIndex)
-                    .transition(.push(from: .bottom).combined(with: .opacity))
+                .transition(.push(from: .bottom).combined(with: .opacity))
             }
             .frame(maxWidth: .infinity)
             .clipped()
@@ -60,15 +64,6 @@ struct LighthouseAskBar: View {
 
     private enum Constants {
         static let sendLabel = "Ask Lighthouse"
-        static let modelKey = "lighthouseSelectedModel"
-        static let prompts = [
-            "How am I tracking this week?",
-            "Compare my sleep, resting heart rate and training load over the last four weeks",
-            "What should I focus on today?",
-            "Why has my energy been dipping in the afternoons, and what could I change about lunch to fix it?",
-            "Summarise my recent health trends",
-            "Build me a three day plan to hit my protein target without going over my calories",
-        ] + BrightSuggestionsDemo.topics.flatMap(\.prompts)
         // The system dock's capsule on iPhone, measured rather than documented.
         static let height: CGFloat = 62
         static let margin: CGFloat = 21
@@ -148,7 +143,7 @@ private struct LighthouseAskBarPrompt: View {
 }
 
 #Preview {
-    LighthouseAskBar(onOpen: {}, onSend: { _ in })
+    LighthouseAskBar(model: .chatGPT, prompts: ["How am I tracking this week?"], onOpen: {}, onSend: { _ in })
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(Color.defaultBackground)
 }

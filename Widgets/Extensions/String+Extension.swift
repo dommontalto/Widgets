@@ -19,4 +19,8 @@ extension String {
     func isoStringToDate() -> Date {
         Date(brightISOZoned: self) ?? Date(brightDayKey: self) ?? Date()
     }
+
+    func capitalizedFirstLetter() -> String {
+        prefix(1).capitalized + dropFirst()
+    }
 }

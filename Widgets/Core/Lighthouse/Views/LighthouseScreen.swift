@@ -1,44 +1,34 @@
 //
 //  LighthouseScreen.swift
-//  Widgets
+//  Bright
 //
 
+import PDFKit
 import PhotosUI
 import SwiftUI
 import UniformTypeIdentifiers
 
-// Lighthouse, shown full screen from the dock: the chat with its own input, and the menu behind it top left.
 struct LighthouseScreen: View {
-    // Sent as Lighthouse opens, such as a widget's check-in.
-    var initialPrompt: String?
+    @Bindable var viewModel: LighthouseViewModel
     let onClose: () -> Void
 
-    @AppStorage(Constants.modelKey) private var model = LighthouseModel.chatGPT
-    @AppStorage(Constants.apiKeyKey) private var apiKey = ""
-    @State private var sentPrompt: String?
-    @State private var isThinking = false
-    @State private var showingModelSelector = false
-    @State private var showingCheckIns = false
-    @State private var showingConfigurations = false
-    @State private var showingSettings = false
+    @State private var showingHistory = false
     @State private var isMenuOpen = false
     @State private var isIntroOpen = false
-    @State private var chatResetCount = 0
     @State private var attachments = [BrightChatAttachment]()
     @State private var attachmentSource: BrightChatAttachmentSource?
     @State private var pickedPhotos = [PhotosPickerItem]()
     @State private var dictation = BrightDictation()
     @FocusState private var isTyping: Bool
-    // Once a message goes, the Suggested menu stops opening itself; a new chat brings it back.
-    @State private var hasConversation = false
-    @State private var isWhispering = false
+
+    private var hasConversation: Bool {
+        !viewModel.messages.isEmpty || viewModel.isOpeningThread
+    }
 
     var body: some View {
-        // The chat slides right off the menu behind it. Keeping the chat out of a paging scroll view lets its
-        // bottom safe-area inset stay attached to the keyboard throughout its interactive dismissal.
         NavigationStack {
             BrightSideMenuV5(isExpanded: $isMenuOpen) {
-                lighthouseMenu
+                menuPage
                     .background { veil }
             } content: {
                 chatPage
@@ -53,93 +43,63 @@ struct LighthouseScreen: View {
                     .transition(.opacity)
             }
         }
+        .onChange(of: viewModel.startsDictation, initial: true) { _, startsDictation in
+            guard startsDictation else { return }
+            viewModel.startsDictation = false
+            dictation.isStartRequested = true
+        }
         .onChange(of: isMenuOpen) { _, isMenuOpen in
             guard isMenuOpen else { return }
             isTyping = false
         }
-        .onChange(of: isThinking) { _, thinking in
-            if thinking { hasConversation = true }
+        .onDisappear {
+            if viewModel.isWhisper, !viewModel.keepsChatOnClose { viewModel.startNewChat() }
+            viewModel.keepsChatOnClose = false
         }
-        .task(id: initialPrompt) {
-            guard let initialPrompt else { return }
-            sentPrompt = initialPrompt
-            hasConversation = true
-        }
-        .sheet(isPresented: $showingCheckIns) {
-            LighthouseCheckInsSheet()
-        }
-        .photosPicker(
-            isPresented: attaching(.photos),
-            selection: $pickedPhotos,
-            maxSelectionCount: Constants.maxAttachments,
-            matching: .images
-        )
-        .onChange(of: pickedPhotos) { _, items in
-            guard !items.isEmpty else { return }
-            pickedPhotos = []
-            Task { await attach(items) }
-        }
-        .fullScreenCover(isPresented: attaching(.camera)) {
-            BrightCameraPicker { image in
-                attachments.append(BrightChatAttachment(image: image))
-            }
-            .ignoresSafeArea()
-        }
-        .fileImporter(
-            isPresented: attaching(.files),
-            allowedContentTypes: [.image],
-            allowsMultipleSelection: true
-        ) { result in
-            attach(try? result.get())
-        }
-        .sheet(isPresented: $showingSettings) {
-            LighthouseSettingsSheet()
-        }
-        .sheet(isPresented: $showingConfigurations) {
-            LighthouseConfigurationsSheet()
-        }
-        .fullScreenCover(isPresented: $showingModelSelector) {
-            LighthouseModelSelectorView(
-                currentModel: model,
-                onApiKeySaved: { apiKey = $0 }
-            ) { model = $0; apiKey = "" }
-        }
+        .modifier(LighthouseScreenPresentations(
+            viewModel: viewModel,
+            showingHistory: $showingHistory,
+            attachments: $attachments,
+            attachmentSource: $attachmentSource,
+            pickedPhotos: $pickedPhotos,
+            onOpen: openThread
+        ))
     }
 
-    // The Suggested pills sit in the chat's own input card, above the field.
     private var chatPage: some View {
         chat
             .environment(\.brightChatTopics, BrightChatTopics(
                 topics: suggestionTopics,
-                opensOnAppear: nil, // opensOnAppear: hasConversation ? nil : screenTopic.id
+                opensOnAppear: nil, // opensOnAppear: screenTopic?.id
                 onIntroChange: { isOpen in
                     withAnimation(.brightEaseInOut) { isIntroOpen = isOpen }
                 },
-                onSelect: { prompt in
-                    hasConversation = true
-                    sentPrompt = prompt
-                }
+                onSelect: sendStarter
             ))
             .modifier(LighthouseTopBar { menuRow })
             .brightSoftScrollEdgesV5()
     }
 
-    // The screen's starter questions lead, ahead of the general topics. Demo questions here; the app takes the
-    // current screen's from the server.
     private var suggestionTopics: [BrightSuggestionTopic] {
-        [screenTopic] + BrightSuggestionsDemo.topics
+        (screenTopic.map { [$0] } ?? []) + BrightSuggestionsDemo.topics
     }
 
-    private var screenTopic: BrightSuggestionTopic {
-        BrightSuggestionTopic(
+    private var screenTopic: BrightSuggestionTopic? {
+        let starters = LighthouseScreens.shared.starters
+        guard !starters.isEmpty else { return nil }
+        return BrightSuggestionTopic(
             title: Constants.suggestedTitle,
             systemImage: "sparkles",
-            prompts: Constants.demoStarters,
+            prompts: starters,
             isFixed: true
         )
     }
 
-    // Rises from the bottom edge with the voice while dictating.
+    private func sendStarter(_ question: String) {
+        guard !viewModel.isLoading else { return }
+        withAnimation(.brightSnappy) { viewModel.send(question) }
+    }
+
     private var dictationGlow: some View {
         VoiceGlow(
             type: .mobile,
@@ -160,19 +120,21 @@ struct LighthouseScreen: View {
 
     private var menuRow: some View {
         HStack(spacing: .spacing2x) {
-            BrightRoundButton(imageName: ImageNames.lighthouseMenuV5, size: .large, fontSize: .standout3) { withAnimation(.brightSnappy) { isMenuOpen = true } }
-                .accessibilityLabel(Constants.menuLabel)
+            BrightRoundButton(imageName: ImageNames.lighthouseMenuV5, size: .large, fontSize: .standout3) {
+                withAnimation(.brightSnappy) { isMenuOpen = true }
+            }
+            .accessibilityLabel(Constants.menuLabel)
 
             BrightRoundButton(
                 imageName: ImageNames.lighthouseWhisperV5,
                 size: .large,
                 fontSize: .huge,
-                color: isWhispering ? .defaultGreen : nil,
-                imageColor: isWhispering ? .black : nil,
+                color: viewModel.isWhisper ? .defaultGreen : nil,
+                imageColor: viewModel.isWhisper ? .black : nil,
                 onTapCallback: toggleWhisper
             )
             .accessibilityLabel(Constants.whisperTitle)
-            .accessibilityAddTraits(isWhispering ? .isSelected : [])
+            .accessibilityAddTraits(viewModel.isWhisper ? .isSelected : [])
 
             Spacer(minLength: .spacing0x)
 
@@ -182,69 +144,169 @@ struct LighthouseScreen: View {
         .padding(.horizontal, .spacing3x)
     }
 
-    // MARK: - Chat
-
     private var chat: some View {
         LighthouseChatView(
-            isThinking: $isThinking,
-            selectedModel: $model,
-            usesApiKey: !apiKey.isEmpty,
-            showingModelSelector: $showingModelSelector,
+            viewModel: viewModel,
             isTyping: $isTyping,
             attachments: $attachments,
             dictation: dictation,
-            resetCount: chatResetCount,
-            action: nil,
             onDismiss: onClose,
-            onAttach: { attachmentSource = $0 },
-            externalPrompt: $sentPrompt,
-            isWhispering: isWhispering
+            onAttach: { attachmentSource = $0 }
         )
     }
 
-    // MARK: - Menu
-
-    private var lighthouseMenu: some View {
+    private var menuPage: some View {
         LighthouseMenuView(
-            model: model,
-            usesApiKey: !apiKey.isEmpty,
-            onSwitchModel: { pick(.switchModel) },
-            onCheckIns: { pick(.checkIns) },
-            onConfigurations: { pick(.configurations) },
-            onSettings: { pick(.settings) },
-            onNewChat: { pick(.newChat) }
+            viewModel: viewModel,
+            onSwitchModel: { viewModel.showingModelSelector = true },
+            onCheckIns: { viewModel.showingCheckIns = true },
+            onTemporaryChat: {
+                withAnimation(.brightSnappy) { isMenuOpen = false }
+                startTemporaryChat()
+            },
+            onSettings: { viewModel.showingSettings = true },
+            onNewChat: {
+                withAnimation(.brightSnappy) { isMenuOpen = false }
+                startNewChat()
+            },
+            onOpen: { entry in
+                withAnimation(.brightSnappy) { isMenuOpen = false }
+                openThread(entry)
+            }
         )
     }
 
-    // Only a new chat leaves the menu; everything else opens over it.
-    private func pick(_ action: MenuAction) {
-        if action == .newChat {
-            withAnimation(.brightSnappy) { isMenuOpen = false }
-        }
-        run(action)
+    private func startNewChat() {
+        attachments = []
+        withAnimation(.brightSnappy) { viewModel.startNewChat() }
     }
 
-    private func run(_ action: MenuAction) {
-        switch action {
-        case .switchModel: showingModelSelector = true
-        case .checkIns: showingCheckIns = true
-        case .configurations: showingConfigurations = true
-        case .settings: showingSettings = true
-        case .newChat: startNewChat()
+    private func startTemporaryChat() {
+        attachments = []
+        withAnimation(.brightSnappy) {
+            viewModel.startNewChat()
+            viewModel.startWhisper()
         }
     }
 
-    private enum MenuAction {
-        case switchModel
-        case checkIns
-        case configurations
-        case settings
-        case newChat
+    // A whisper is a session of its own, so switching either way starts a fresh chat.
+    private func toggleWhisper() {
+        withAnimation(.brightEaseInOut) {
+            if viewModel.isWhisper {
+                startNewChat()
+            } else {
+                startTemporaryChat()
+            }
+        }
     }
 
-    // MARK: - Attachments
+    private func openThread(_ entry: LighthouseHistoryEntry) {
+        guard let id = entry.threadID else { return }
+        attachments = []
+        Task { await viewModel.openThread(id) }
+    }
 
-    // One optional drives all three pickers, so only the source picked from the plus is presented.
+    private enum Constants {
+        static let menuLabel = "Lighthouse menu"
+        static let closeLabel = "Close"
+        static let suggestedTitle = "Suggested"
+        static let whisperTitle = "Whisper mode"
+    }
+}
+
+private struct LighthouseTopBar<Bar: View>: ViewModifier {
+    @ViewBuilder let bar: Bar
+
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.safeAreaBar(edge: .top, spacing: .spacing0x) { bar }
+        } else {
+            content.overlay(alignment: .top) { bar }
+        }
+    }
+}
+
+private struct LighthouseScreenPresentations: ViewModifier {
+    @Bindable var viewModel: LighthouseViewModel
+    @Binding var showingHistory: Bool
+    @Binding var attachments: [BrightChatAttachment]
+    @Binding var attachmentSource: BrightChatAttachmentSource?
+    @Binding var pickedPhotos: [PhotosPickerItem]
+    let onOpen: (LighthouseHistoryEntry) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .sheet(isPresented: $showingHistory) {
+                LighthouseHistorySheet(viewModel: viewModel, onOpen: onOpen)
+            }
+            .sheet(isPresented: $viewModel.showingCheckIns) {
+                LighthouseCheckInsSheet(model: viewModel.session.checkIns) { thread in
+                    viewModel.showingCheckIns = false
+                    Task { await viewModel.openThread(thread) }
+                }
+            }
+            .modifier(LighthouseConsentAlert(
+                isPresented: viewModel.consentRequest != nil,
+                onContinue: { viewModel.answerConsent(continue: true) },
+                onNotNow: { viewModel.answerConsent(continue: false) }
+            ))
+            .sheet(item: $viewModel.moreModelsDisclosure) { _ in
+                LighthouseMoreModelsDisclosureSheet(
+                    onContinue: { viewModel.answerMoreModelsDisclosure(continue: true) },
+                    onNotNow: { viewModel.answerMoreModelsDisclosure(continue: false) }
+                )
+            }
+            .sheet(isPresented: $viewModel.showingSettings) {
+                LighthouseSettingsSheet(chat: viewModel)
+            }
+            .sheet(item: $viewModel.chartFeature) { kind in
+                NavigationStack {
+                    switch kind {
+                    case .intake, .macros, .micros, .nutrition:
+                        NutritionView()
+                    default:
+                        BrightPageViewV5(title: kind.title) {
+                            EmptyView()
+                        }
+                    }
+                }
+            }
+            .photosPicker(
+                isPresented: attaching(.photos),
+                selection: $pickedPhotos,
+                maxSelectionCount: Constants.maxAttachments,
+                matching: .images
+            )
+            .onChange(of: pickedPhotos) { _, items in
+                guard !items.isEmpty else { return }
+                pickedPhotos = []
+                Task { await attach(items) }
+            }
+            .fullScreenCover(isPresented: attaching(.camera)) {
+                BrightCameraPicker { image in
+                    attachments.append(BrightChatAttachment(image: image))
+                }
+                .ignoresSafeArea()
+            }
+            .fileImporter(
+                isPresented: attaching(.files),
+                allowedContentTypes: [.image, .pdf],
+                allowsMultipleSelection: true
+            ) { result in
+                attach(try? result.get())
+            }
+            .fullScreenCover(isPresented: $viewModel.showingModelSelector) {
+                LighthouseModelSelectorView(
+                    currentModel: viewModel.selectedModel,
+                    keys: viewModel.ownKeys,
+                    speed: viewModel.speed,
+                    onSpeedPicked: viewModel.pickSpeed
+                ) {
+                    viewModel.selectedModel = $0
+                }
+            }
+    }
+
     private func attaching(_ source: BrightChatAttachmentSource) -> Binding<Bool> {
         Binding(
             get: { attachmentSource == source },
@@ -262,57 +324,22 @@ struct LighthouseScreen: View {
 
     private func attach(_ urls: [URL]?) {
         for url in urls ?? [] {
-            // Files from outside the sandbox are security scoped; the read has to sit inside the access window.
             let accessed = url.startAccessingSecurityScopedResource()
             defer {
                 if accessed { url.stopAccessingSecurityScopedResource() }
             }
-            guard let data = try? Data(contentsOf: url), let image = UIImage(data: data) else { continue }
-            attachments.append(BrightChatAttachment(image: image))
+            guard let data = try? Data(contentsOf: url) else { continue }
+            if UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true {
+                guard let preview = PDFDocument(data: data)?.page(at: 0)?.thumbnail(of: Constants.pdfPreviewSize, for: .mediaBox) else { continue }
+                attachments.append(BrightChatAttachment(image: preview, file: data, contentType: "application/pdf"))
+            } else if let image = UIImage(data: data) {
+                attachments.append(BrightChatAttachment(image: image))
+            }
         }
-    }
-
-    // A whisper is a session of its own, so switching either way starts a fresh chat.
-    private func toggleWhisper() {
-        withAnimation(.brightEaseInOut) { isWhispering.toggle() }
-        hasConversation = false
-        isThinking = false
-        attachments = []
-        chatResetCount += 1
-    }
-
-    private func startNewChat() {
-        hasConversation = false
-        isThinking = false
-        attachments = []
-        chatResetCount += 1
     }
 
     private enum Constants {
-        static let menuLabel = "Lighthouse menu"
-        static let closeLabel = "Close"
-        static let suggestedTitle = "Suggested"
-        static let demoStarters = [
-            "How did I sleep last night?",
-            "What should I focus on today?",
-            "Am I recovered enough to train?",
-        ]
-        static let whisperTitle = "Whisper mode"
         static let maxAttachments = 4
-        static let modelKey = "lighthouseSelectedModel"
-        static let apiKeyKey = "lighthouseApiKey"
-    }
-}
-
-// Fixed where the bar's buttons would sit, so their glass can't fold together or stretch to fit a glyph.
-private struct LighthouseTopBar<Bar: View>: ViewModifier {
-    @ViewBuilder let bar: Bar
-
-    func body(content: Content) -> some View {
-        if #available(iOS 26.0, *) {
-            content.safeAreaBar(edge: .top, spacing: .spacing0x) { bar }
-        } else {
-            content.overlay(alignment: .top) { bar }
-        }
+        static let pdfPreviewSize = CGSize(width: 240, height: 320)
     }
 }

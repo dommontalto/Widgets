@@ -1,17 +1,35 @@
 //
 //  BrightPromptInputBarV5.swift
-//  Widgets
+//  Bright
 //
 //  Created by Dom Montalto on 24/8/2026.
+//  Copyright © 2026 Bryan Jordan. All rights reserved.
 //
 
 import SwiftUI
 import UIKit
 
-// An image waiting in the input card to go with the next message.
+// An image (or a document, shown by its first page) waiting in the input card to go with the next message.
 nonisolated struct BrightChatAttachment: Identifiable, Equatable {
     let id = UUID()
     let image: UIImage
+    // A document's own bytes and type; an image is sent as its JPEG.
+    var file: Data?
+    var contentType: String?
+
+    init(image: UIImage, file: Data? = nil, contentType: String? = nil) {
+        self.image = image
+        self.file = file
+        self.contentType = contentType
+    }
+
+    var isDocument: Bool { contentType == "application/pdf" }
+
+    // What to upload: a document as it came, an image as a JPEG.
+    var upload: (Data, String)? {
+        if let file, let contentType { return (file, contentType) }
+        return image.jpegData(compressionQuality: 0.85).map { ($0, "image/jpeg") }
+    }
 
     static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.id == rhs.id
@@ -67,6 +85,8 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
     // laid over the field it flies out of.
     var fieldFrame: Binding<CGRect>
     var placeholders: [String]
+    // Shown on its own, without rotating, when the opener asked for one.
+    var fixedPlaceholder: String?
     @ViewBuilder var modelPicker: ModelPicker
 
     @State private var nudge = 0
@@ -90,6 +110,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         dictation: BrightDictation? = nil,
         fieldFrame: Binding<CGRect> = .constant(.zero),
         placeholders: [String] = [],
+        fixedPlaceholder: String? = nil,
         @ViewBuilder modelPicker: () -> ModelPicker
     ) {
         _text = text
@@ -103,6 +124,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         self.sharedDictation = dictation
         self.fieldFrame = fieldFrame
         self.placeholders = placeholders
+        self.fixedPlaceholder = fixedPlaceholder
         self.modelPicker = modelPicker()
     }
 
@@ -161,6 +183,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
             }
 
             TextField("", text: $text, axis: .vertical)
+                .accessibilityLabel(fixedPlaceholder ?? Constants.placeholder)
                 .font(.standard(size: .subheading2, weight: .regular))
                 .foregroundStyle(Color.textColor)
                 .lineLimit(1 ... Constants.maxLines)
@@ -169,24 +192,25 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         }
         .padding(.top, .spacing105x)
         .padding(.horizontal, .spacing1x)
-        .task(id: placeholders) { await rotatePlaceholders() }
+        .task(id: placeholders + [fixedPlaceholder ?? ""]) { await rotatePlaceholders() }
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(BrightChatSpace.input))
         } action: { fieldFrame.wrappedValue = $0 }
     }
 
     private var shownPlaceholder: String {
-        placeholderIndex == 0 || placeholders.isEmpty ? Constants.placeholder : placeholders[(placeholderIndex - 1) % placeholders.count]
+        if let fixedPlaceholder { return fixedPlaceholder }
+        return placeholders.isEmpty ? Constants.placeholder : placeholders[placeholderIndex % placeholders.count]
     }
 
     private func rotatePlaceholders() async {
         placeholderIndex = 0
-        guard !placeholders.isEmpty, !reduceMotion else { return }
+        guard fixedPlaceholder == nil, placeholders.count > 1, !reduceMotion else { return }
         while !Task.isCancelled {
             do { try await Task.sleep(for: .seconds(Constants.placeholderInterval)) } catch { return }
             guard text.isEmpty, !isFocused.wrappedValue else { continue }
             withAnimation(.brightSnappy) {
-                placeholderIndex = (placeholderIndex + 1) % (placeholders.count + 1)
+                placeholderIndex = (placeholderIndex + 1) % placeholders.count
             }
         }
     }
@@ -221,6 +245,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
                         .background(Color.black.opacity(.lowOpacity), in: .circle)
                         .contentShape(Circle())
                 }
+                .accessibilityLabel(attachment.isDocument ? "Remove file" : "Remove photo")
                 .padding(.spacing05x)
             }
     }
@@ -241,6 +266,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         } label: {
             glyph("plus")
         }
+        .accessibilityLabel("Add a photo or file")
     }
 
     // A bare glyph rather than a BrightRoundButton: inside the card's own glass
@@ -272,6 +298,15 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
             }
         }
 
+        var label: String {
+            switch self {
+            case .stop: "Stop"
+            case .dictating: "Stop dictation"
+            case .send: "Send"
+            case .dictate: "Dictate"
+            }
+        }
+
         var imageColor: Color? {
             switch self {
             case .dictating, .stop: .defaultRed
@@ -280,8 +315,9 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         }
     }
 
+    // While busy, a typed question shows Send (it queues, LH-QUEUE); an empty field shows Stop.
     private var action: Action {
-        if isBusy {
+        if isBusy, !hasContent || dictation.isListening {
             .stop
         } else if dictation.isListening {
             .dictating
@@ -308,6 +344,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
             case .send: send()
             }
         }
+        .accessibilityLabel(action.label)
         .symbolEffect(.variableColor.iterative, isActive: action == .dictating)
         .contentTransition(.symbolEffect(.replace.upUp))
         .brightHapticV5(.light, trigger: dictation.isListening)
@@ -345,7 +382,8 @@ extension BrightPromptInputBarV5 where ModelPicker == EmptyView {
         onAttach: @escaping (BrightChatAttachmentSource) -> Void = { _ in },
         dictation: BrightDictation? = nil,
         fieldFrame: Binding<CGRect> = .constant(.zero),
-        placeholders: [String] = []
+        placeholders: [String] = [],
+        fixedPlaceholder: String? = nil
     ) {
         self.init(
             text: text,
@@ -358,7 +396,8 @@ extension BrightPromptInputBarV5 where ModelPicker == EmptyView {
             onAttach: onAttach,
             dictation: dictation,
             fieldFrame: fieldFrame,
-            placeholders: placeholders
+            placeholders: placeholders,
+            fixedPlaceholder: fixedPlaceholder
         ) {
             EmptyView()
         }
@@ -380,4 +419,3 @@ extension BrightPromptInputBarV5 where ModelPicker == EmptyView {
     .frame(maxHeight: .infinity, alignment: .bottom)
     .background(Color.defaultBackground.ignoresSafeArea())
 }
-

@@ -18,6 +18,8 @@ enum MainDockTab: Int {
 struct MainDockView: View {
     @State private var selectedTab = MainDockTab.home
     @State private var lighthouseRequest: LighthouseRequest?
+    // One chat for the app's life, so closing Lighthouse and opening it again picks up where it was.
+    @State private var lighthouse = LighthouseViewModel()
     @State private var isMenuExpanded = false
     @State private var isInnerScreenOpen = false
     @State private var plusFrame = CGRect.zero
@@ -29,7 +31,10 @@ struct MainDockView: View {
             plusOverlayButton
 
             if showsAskBar {
-                LighthouseAskBar {
+                LighthouseAskBar(
+                    model: lighthouse.selectedModel,
+                    prompts: LighthouseScreens.shared.starters + BrightSuggestionsDemo.topics.flatMap(\.prompts)
+                ) {
                     openLighthouse(prompt: nil, from: askBarSource)
                 } onSend: { prompt in
                     openLighthouse(prompt: prompt, from: askBarSource)
@@ -60,7 +65,7 @@ struct MainDockView: View {
     // Lighthouse at full height over the whole app.
     private func lighthouseScreen(_ request: LighthouseRequest) -> some View {
         LighthouseWaveCover(source: request.source, onClosed: { present(nil) }) { close in
-            LighthouseScreen(initialPrompt: request.prompt, onClose: close)
+            LighthouseScreen(viewModel: lighthouse, onClose: close)
         }
         .presentationBackground(.clear)
     }
@@ -102,11 +107,17 @@ struct MainDockView: View {
     }
 
     private func openLighthouse(_ action: LighthouseAction?) {
-        openLighthouse(prompt: action?.prompt, from: plusFrame)
+        guard lighthouseRequest == nil else { return }
+        lighthouse.cancelActiveTask()
+        if let action { lighthouse.start(action) }
+        present(LighthouseRequest(source: plusFrame))
     }
 
     private func openLighthouse(prompt: String?, from source: CGRect) {
-        present(LighthouseRequest(prompt: prompt, source: source))
+        guard lighthouseRequest == nil else { return }
+        lighthouse.cancelActiveTask()
+        if let prompt { lighthouse.handleSuggestionTapped(prompt) }
+        present(LighthouseRequest(source: source))
     }
 
     // The wave brings Lighthouse in and takes it away, so the cover itself neither slides up nor down.
@@ -118,7 +129,6 @@ struct MainDockView: View {
 
     private struct LighthouseRequest: Identifiable {
         let id = UUID()
-        let prompt: String?
         let source: CGRect
     }
 
