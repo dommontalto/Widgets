@@ -496,8 +496,8 @@ private struct BrightPromptWrapProbe: ViewModifier {
 
 // Shared with the ask bar on inner screens, so the two sit and size alike.
 enum BrightPromptBarMetrics {
-    // The system dock's capsule on iPhone, measured rather than documented.
-    static let height: CGFloat = 62
+    // One line: the 44pt controls with a 6pt rim above and below.
+    static let height: CGFloat = 56
     static let inset = (height - BrightButtonSizes.large.rawValue) / 2
     // From the screen's sides, as the dock sits.
     static let margin: CGFloat = 21

@@ -23,8 +23,6 @@ struct LighthouseAskBar: View {
     @State private var openTopicID: BrightSuggestionTopic.ID?
     @FocusState private var isFocused: Bool
 
-    // The room a screen leaves under its content so the last of it scrolls clear of the bar.
-    static let clearance: CGFloat = BrightPromptBarMetrics.height + .spacing2x
 
     var body: some View {
         VStack(spacing: .spacing1x) {
@@ -107,6 +105,20 @@ struct LighthouseAskBar: View {
     private enum Constants {
         static let openLabel = "Open Lighthouse"
     }
+}
+
+extension View {
+    // Leaves room under an inner screen's content for the ask bar, measured from the screen's
+    // bottom edge as the bar is, so the gap above it is the same with the keyboard up or down.
+    func lighthouseAskBarClearance() -> some View {
+        safeAreaPadding(.bottom, LighthouseAskBarConstants.clearance)
+            .ignoresSafeArea(.container, edges: .bottom)
+    }
+}
+
+private enum LighthouseAskBarConstants {
+    // The bar, the gap under it, and a gap above it.
+    static let clearance = BrightPromptBarMetrics.height + BrightPromptBarMetrics.bottomGap + .spacing2x
 }
 
 // Whether the ask bar has the keyboard, so the screen around it can take the swipe that puts it away.

@@ -66,19 +66,19 @@ struct HealthView: View {
             .background(Color.defaultBackground)
             .navigationDestination(isPresented: $showingGenome) {
                 GenomeView()
-                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
+                    .lighthouseAskBarClearance()
             }
             .navigationDestination(isPresented: $showingLab) {
                 LabsView()
-                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
+                    .lighthouseAskBarClearance()
             }
             .navigationDestination(isPresented: $showingMyOrders) {
                 MyOrdersView()
-                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
+                    .lighthouseAskBarClearance()
             }
             .navigationDestination(isPresented: $showingDataLogs) {
                 DataLogsView()
-                    .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
+                    .lighthouseAskBarClearance()
             }
             .navigationDestination(item: $openedWidget) { kind in
                 Group {
@@ -95,7 +95,7 @@ struct HealthView: View {
                         }
                     }
                 }
-                .safeAreaPadding(.bottom, LighthouseAskBar.clearance)
+                .lighthouseAskBarClearance()
             }
             .onChange(of: showingGenome || showingLab || showingMyOrders || showingDataLogs || openedWidget != nil) { _, isOpen in
                 isInnerScreenOpen.wrappedValue = isOpen
