@@ -442,7 +442,7 @@ struct HealthWidgetGridV5: View {
     private enum Constants {
         static let entranceDelay: Duration = .milliseconds(200)
         static let entranceStagger: Duration = .milliseconds(60)
-        static let entrance: Animation = .spring(response: 0.5, dampingFraction: 0.82)
+        static let entrance: Animation = .brightWidgetEntrance
         static let entranceSettle: Duration = .milliseconds(450)
         static let liftedScale: CGFloat = 1.05
         static let removedScale: CGFloat = 0.92

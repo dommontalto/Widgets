@@ -292,7 +292,12 @@ final class LighthouseDemoServer {
     // The question goes into the thread, then the reply streams as the engine's events: its steps, the
     // text a few words at a time, its other blocks, and `turn.completed` once it's stored.
     func turn(threadID: String?, message: String, replyTo: String?, attachments: [String]) -> AsyncThrowingStream<LighthouseStreamEvent, Error> {
-        let reply = LighthouseDemoReplies.reply(to: message, replyTo: replyTo, hasAttachments: !attachments.isEmpty)
+        var reply = LighthouseDemoReplies.reply(to: message, replyTo: replyTo, hasAttachments: !attachments.isEmpty)
+        // A new chat's first answer shows off a handful of Health widgets.
+        let isFirstTurn = threads.first { $0.id == threadID }?.messages.isEmpty ?? true
+        if isFirstTurn, reply.error == nil {
+            reply.blocks.insert(contentsOf: LighthouseDemoReplies.randomCharts(Constants.firstReplyCharts), at: 0)
+        }
         append([
             "id": nextID("msg"),
             "role": "user",
@@ -414,6 +419,7 @@ final class LighthouseDemoServer {
         static let chunkDelay: Duration = .milliseconds(45)
         static let blockDelay: Duration = .milliseconds(250)
         static let wordsPerChunk = 3
+        static let firstReplyCharts = 5
         static let minimumKeyLength = 12
     }
 }

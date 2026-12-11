@@ -317,57 +317,27 @@ struct LighthouseMarkdown: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
-    // Characters shown so far while an answer streams in; nil shows it all.
-    @State private var shown: Int?
+    // An answer that streams in here lands word by word, each blurring into
+    // focus; one that's already whole is selectable text.
+    @State private var isStreamed: Bool
     @State private var cache = LighthouseMarkdownCache()
+    @State private var arrivals = LighthouseWordArrivals()
 
-    // A streaming answer types itself out smoothly, a few characters a frame
-    // with the newest fading in, however unevenly its chunks arrive.
     init(text: String, streams: Bool = false) {
         self.text = text
-        _shown = State(initialValue: streams ? .zero : nil)
+        _isStreamed = State(initialValue: streams)
     }
 
     var body: some View {
-        let full = cache.attributed(text, colorScheme: colorScheme)
-        LighthouseSelectableText(
-            text: Self.revealing(full, upTo: shown),
-            onLink: { openURL($0) }
-        )
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .task(id: full.length) { await catchUp(to: full.length) }
-    }
-
-    // Moves a share of what's left each frame, so it eases into a burst and
-    // never stalls on a slow one.
-    private func catchUp(to length: Int) async {
-        guard var current = shown else { return }
-        while current < length, !Task.isCancelled {
-            current = min(length, current + max(Constants.minStep, (length - current) / Constants.catchUpShare))
-            shown = current
-            try? await Task.sleep(for: Constants.frame)
+        if isStreamed {
+            LighthouseStreamingText(lines: Self.lines(text), arrivals: arrivals)
+        } else {
+            LighthouseSelectableText(
+                text: cache.attributed(text, colorScheme: colorScheme),
+                onLink: { openURL($0) }
+            )
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-    }
-
-    private static func revealing(_ full: NSAttributedString, upTo shown: Int?) -> NSAttributedString {
-        guard let shown, shown < full.length else { return full }
-        let visible = NSMutableAttributedString(attributedString: full.attributedSubstring(from: NSRange(location: 0, length: shown)))
-        let fade = min(Constants.fadeLength, shown)
-        for offset in 0..<fade {
-            let index = shown - fade + offset
-            let range = NSRange(location: index, length: 1)
-            guard let color = visible.attribute(.foregroundColor, at: index, effectiveRange: nil) as? UIColor else { continue }
-            let share = CGFloat(fade - offset) / CGFloat(fade + 1)
-            visible.addAttribute(.foregroundColor, value: color.withAlphaComponent(color.cgColor.alpha * (1 - share)), range: range)
-        }
-        return visible
-    }
-
-    private enum Constants {
-        static let minStep = 1
-        static let catchUpShare = 8
-        static let fadeLength = 14
-        static let frame: Duration = .milliseconds(16)
     }
 
     enum Line: Equatable {
@@ -414,7 +384,7 @@ struct LighthouseMarkdown: View {
         return result
     }
 
-    private static func styled(_ text: AttributedString, weight: UIFont.Weight, color: UIColor) -> NSAttributedString {
+    static func styled(_ text: AttributedString, weight: UIFont.Weight, color: UIColor) -> NSAttributedString {
         let result = NSMutableAttributedString()
         for run in text.runs {
             let intent = run.inlinePresentationIntent ?? []
@@ -434,7 +404,7 @@ struct LighthouseMarkdown: View {
         return result
     }
 
-    private static func font(weight: UIFont.Weight, italic: Bool = false, code: Bool = false) -> UIFont {
+    static func font(weight: UIFont.Weight, italic: Bool = false, code: Bool = false) -> UIFont {
         let size = FontSizes.body1.rawValue
         if code {
             return .monospacedSystemFont(ofSize: size, weight: weight)
@@ -625,5 +595,155 @@ private final class LighthouseMarkdownCache {
             result = LighthouseMarkdown.attributed(LighthouseMarkdown.lines(text), colorScheme: colorScheme)
         }
         return result
+    }
+}
+
+// When each word of a streaming answer comes into view. Words landing together
+// are spread out, so a burst reads as a steady flow.
+private final class LighthouseWordArrivals {
+    private var times: [TimeInterval] = []
+
+    func time(at index: Int) -> TimeInterval {
+        while times.count <= index {
+            let now = Date.now.timeIntervalSinceReferenceDate
+            times.append(max(now, (times.last ?? .zero) + Constants.stagger))
+        }
+        return times[index]
+    }
+
+    var settlesAt: TimeInterval {
+        (times.last ?? .zero) + LighthouseWordRendererConstants.duration
+    }
+
+    private enum Constants {
+        static let stagger: TimeInterval = 0.035
+    }
+}
+
+private struct LighthouseWordArrival: TextAttribute {
+    let time: TimeInterval
+}
+
+private struct LighthouseStreamingText: View {
+    let lines: [LighthouseMarkdown.Line]
+    let arrivals: LighthouseWordArrivals
+
+    var body: some View {
+        let rows = Self.rows(lines, arrivals: arrivals)
+        TimelineView(.animation(paused: Date.now.timeIntervalSinceReferenceDate > arrivals.settlesAt)) { context in
+            VStack(alignment: .leading, spacing: .spacing2x) {
+                ForEach(rows.indices, id: \.self) { index in
+                    rows[index]
+                }
+            }
+            .lineSpacing(.lineSpacingMedium)
+            .textRenderer(LighthouseWordRenderer(now: context.date.timeIntervalSinceReferenceDate))
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private static func rows(_ lines: [LighthouseMarkdown.Line], arrivals: LighthouseWordArrivals) -> [AnyView] {
+        var word = 0
+        return lines.map { line in
+            switch line {
+            case let .heading(text):
+                return AnyView(words(text, weight: .medium, from: &word, arrivals: arrivals))
+            case let .paragraph(text):
+                return AnyView(words(text, weight: .regular, from: &word, arrivals: arrivals))
+            case let .bullet(marker, text):
+                let arrival = LighthouseWordArrival(time: arrivals.time(at: word))
+                let body = words(text, weight: .regular, from: &word, arrivals: arrivals)
+                return AnyView(
+                    HStack(alignment: .firstTextBaseline, spacing: .spacing1x) {
+                        Text(verbatim: marker)
+                            .font(Font(LighthouseMarkdown.font(weight: .regular) as CTFont))
+                            .foregroundStyle(Color.semiLightTextColor)
+                            .customAttribute(arrival)
+                        body
+                    }
+                )
+            }
+        }
+    }
+
+    // The line as one Text, each word carrying when it lands.
+    private static func words(_ text: String, weight: UIFont.Weight, from word: inout Int, arrivals: LighthouseWordArrivals) -> Text {
+        var result = Text(verbatim: "")
+        let inline = LighthouseMarkdown.inline(text)
+        for run in inline.runs {
+            let intent = run.inlinePresentationIntent ?? []
+            let font = Font(LighthouseMarkdown.font(
+                weight: intent.contains(.stronglyEmphasized) ? .semibold : weight,
+                italic: intent.contains(.emphasized),
+                code: intent.contains(.code)
+            ) as CTFont)
+            for piece in String(inline[run.range].characters).wordPieces {
+                var attributed = AttributedString(piece)
+                attributed.font = font
+                attributed.foregroundColor = Color.textColor
+                if let link = run.link { attributed.link = link }
+                let arrival = LighthouseWordArrival(time: arrivals.time(at: word))
+                if piece.contains(where: { !$0.isWhitespace }) { word += 1 }
+                result = Text("\(result)\(Text(attributed).customAttribute(arrival))")
+            }
+        }
+        return result
+    }
+}
+
+// Each word fades in from a soft blur, rising a touch as it settles.
+private struct LighthouseWordRenderer: TextRenderer {
+    let now: TimeInterval
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            for run in line {
+                guard let arrival = run[LighthouseWordArrival.self] else {
+                    context.draw(run)
+                    continue
+                }
+                let linear = min(1, max(0, (now - arrival.time) / Constants.duration))
+                guard linear > 0 else { continue }
+                guard linear < 1 else {
+                    context.draw(run)
+                    continue
+                }
+                let progress = 1 - (1 - linear) * (1 - linear)
+                var word = context
+                word.opacity = progress
+                word.addFilter(.blur(radius: (1 - progress) * Constants.blur))
+                word.translateBy(x: .zero, y: (1 - progress) * Constants.rise)
+                word.draw(run)
+            }
+        }
+    }
+
+    private typealias Constants = LighthouseWordRendererConstants
+}
+
+private enum LighthouseWordRendererConstants {
+    static let duration: TimeInterval = 0.45
+    static let blur: CGFloat = .spacing1x
+    static let rise: CGFloat = .spacing05x
+}
+
+private extension String {
+    // Words with the spaces after them, so the pieces join back into the line.
+    var wordPieces: [String] {
+        var pieces: [String] = []
+        var current = ""
+        var inSpace = false
+        for character in self {
+            if character.isWhitespace {
+                inSpace = true
+            } else if inSpace {
+                pieces.append(current)
+                current = ""
+                inSpace = false
+            }
+            current.append(character)
+        }
+        if !current.isEmpty { pieces.append(current) }
+        return pieces
     }
 }

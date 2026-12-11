@@ -47,6 +47,12 @@ struct BrightSuggestionsV5: View {
     @State private var deals = 0
     @State private var jiggles = 0
     @State private var position = ScrollPosition(edge: .leading)
+    // Where the row sat before a topic opened, so closing it lands back there
+    // instead of jumping to the first topic.
+    @State private var rowOffset: CGFloat = .zero
+    @State private var rowWidth: CGFloat = .zero
+    // Where each topic starts along the row, to slide the open one under its prompts.
+    @State private var topicStarts: [BrightSuggestionTopic.ID: CGFloat] = [:]
     @State private var hasAutoOpened = false
     @State private var isIntro = false
 
@@ -60,7 +66,7 @@ struct BrightSuggestionsV5: View {
 
             ScrollView(.horizontal) {
                 HStack(spacing: .spacing4x) {
-                    ForEach(topics.filter { openID == nil || openID == $0.id }) { topic in
+                    ForEach(topics) { topic in
                         Button {
                             toggle(topic)
                         } label: {
@@ -76,6 +82,9 @@ struct BrightSuggestionsV5: View {
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                        .onGeometryChange(for: CGFloat.self) { $0.frame(in: .named(Constants.rowSpace)).minX } action: {
+                            topicStarts[topic.id] = $0
+                        }
                         .keyframeAnimator(initialValue: CGFloat.zero, trigger: jiggles) { content, shift in
                             content.offset(x: shift)
                         } keyframes: { _ in
@@ -85,17 +94,34 @@ struct BrightSuggestionsV5: View {
                                 CubicKeyframe(.zero, duration: Constants.jiggleStep)
                             }
                         }
-                        .transition(.opacity.combined(with: .scale))
+                        // The others fade out in place rather than leaving the row,
+                        // so it never reflows and closing lands back where it was.
+                        .opacity(openID == nil || openID == topic.id ? .opaque : .zero)
+                        .allowsHitTesting(openID == nil || openID == topic.id)
+                        .id(topic.id)
                     }
                 }
+                .coordinateSpace(.named(Constants.rowSpace))
+                // Room past the end, so even the last topic can slide to the start.
+                .padding(.trailing, openID == nil ? .zero : rowWidth)
                 .padding(.leading, .spacing4x - .spacing3x)
             }
             .scrollPosition($position)
+            .onScrollGeometryChange(for: CGFloat.self) { $0.contentOffset.x + $0.contentInsets.leading } action: { _, offset in
+                if openID == nil { rowOffset = offset }
+            }
+            .onScrollGeometryChange(for: CGFloat.self) { $0.containerSize.width } action: { _, width in
+                rowWidth = width
+            }
             .scrollIndicators(.hidden)
             .contentMargins(.horizontal, .spacing3x, for: .scrollContent)
             .brightHorizontalBlurV5()
         }
         .animation(.brightSnappy, value: openID)
+        .onChange(of: openID) { old, new in
+            guard old != nil, new == nil else { return }
+            withAnimation(.brightSnappy) { position.scrollTo(x: rowOffset) }
+        }
         .brightHapticV5(.light, trigger: openID)
         .onAppear {
             for topic in topics where shown[topic.id] == nil {
@@ -170,7 +196,7 @@ struct BrightSuggestionsV5: View {
         } else {
             openID = topic.id
             jiggles += 1
-            withAnimation(.brightSnappy) { position.scrollTo(edge: .leading) }
+            withAnimation(.brightSnappy) { position.scrollTo(x: topicStarts[topic.id] ?? .zero) }
         }
     }
 
@@ -189,6 +215,7 @@ struct BrightSuggestionsV5: View {
 
     private enum Constants {
         static let defaultCount = 3
+        static let rowSpace = "brightSuggestionsRow"
         static let iconWidth: CGFloat = .spacing205x
         static let openDelay: TimeInterval = 2
         static let jiggleDelay = 0.12
@@ -227,21 +254,6 @@ private struct BrightSuggestionRise: ViewModifier {
 
 enum BrightSuggestionsDemo {
     static let topics = [
-        BrightSuggestionTopic(
-            title: "Forecast metrics",
-            systemImage: "graph.2d",
-            prompts: [
-                "Predict my half marathon pace",
-                "My resting heart rate in a month?",
-                "Forecast my VO2 max for 12 weeks",
-                "How long to lose 5 kg?",
-                "Where's my HRV heading?",
-                "When will I hit my step goal daily?",
-                "Predict this week's sleep score",
-                "When will I reach 15% body fat?",
-                "How recovered will I be this weekend?",
-            ]
-        ),
         BrightSuggestionTopic(
             title: "Create check-in",
             systemImage: "person.badge.clock.fill",

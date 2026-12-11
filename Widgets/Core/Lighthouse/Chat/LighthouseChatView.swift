@@ -80,6 +80,7 @@ struct LighthouseChatView: View {
                     .environment(\.openURL, OpenURLAction { url in
                         viewModel.openLink(url) ? .handled : .systemAction
                     })
+                    .environment(\.brightCardColorOverride, .defaultCards)
                 }
             },
             modelPicker: {
@@ -95,9 +96,9 @@ struct LighthouseChatView: View {
         .overlay {
             if isWelcomeShown {
                 welcome
-                    .opacity(isTopicOpen ? .zero : .opaque)
+                    .opacity(isTopicOpen && isTyping.wrappedValue ? .zero : .opaque)
                     .animation(.brightEaseInOut, value: isTopicOpen)
-                    .allowsHitTesting(!isTopicOpen)
+                    .allowsHitTesting(!(isTopicOpen && isTyping.wrappedValue))
                     .transition(.opacity)
             }
         }

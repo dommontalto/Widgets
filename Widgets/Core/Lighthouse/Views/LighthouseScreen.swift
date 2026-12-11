@@ -239,12 +239,9 @@ struct LighthouseScreen: View {
         static let menuLabel = "Lighthouse menu"
         static let closeLabel = "Close"
         static let suggestedTitle = "Suggested"
-        static let startersTitle = "Starters"
+        static let startersTitle = "Log"
         static let startersSymbol = "bolt.fill"
         static let starters = [
-            "Describe",
-            LighthouseAction.checkIn.prompt,
-            "Create waypoint",
             "Log Activity",
             "Log Hydration",
             "Log Nutrition",

@@ -359,6 +359,35 @@ enum LighthouseDemoReplies {
         range("today", startOfToday, calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? .now, "Today", inProgress: true)
     }
 
+    // Health widgets in random order, for a first answer to show off.
+    static func randomCharts(_ count: Int) -> [[String: Any]] {
+        let week = weeks(1)
+        let pool: [[String: Any]] = [
+            chart(id: 1, tileKind: "sleep", style: "sleepStages", range: lastNight, data: sleepData, a11y: "Sleep stages last night"),
+            chart(id: 1, tileKind: "sleep", style: "sleepVitals", range: lastNight, data: vitalsData, a11y: "Overnight vitals against their normal range"),
+            chart(id: 1, tileKind: "water", style: "waterTank", range: today, data: waterData, a11y: "Water today: 1.4 of 2.5 litres"),
+            chart(id: 1, tileKind: "weight", style: "weightLine", range: weeks(8), data: weightData, a11y: "Weight over 8 weeks"),
+            chart(id: 1, tileKind: "activity", style: "stepBars", range: week, data: stepsData, unit: "steps", a11y: "Steps each day this week"),
+            chart(id: 1, tileKind: "activity", style: "activeEnergyBars", range: week,
+                  data: dayBars([520, 610, 380, 702, 455, 980, 410]), unit: "kcal", a11y: "Active energy each day this week"),
+            chart(id: 1, tileKind: "intake", style: "intakeBars", range: week,
+                  data: dayBars([2140, 1980, 2310, 2050, 1890, 2620, 1198]), unit: "kcal", a11y: "Intake each day this week"),
+            chart(id: 1, tileKind: "heart", style: "restingHRBars", range: week,
+                  data: dayBars([56, 54, 55, 53, 57, 52, 54]), unit: "bpm", a11y: "Resting heart rate each day this week"),
+            chart(id: 1, tileKind: "water", style: "waterBars", range: week,
+                  data: dayBars([2100, 2450, 1800, 2600, 2300, 1950, 1400]), unit: "mL", a11y: "Water each day this week"),
+        ]
+        return Array(pool.shuffled().prefix(count))
+    }
+
+    private static func dayBars(_ values: [Double]) -> [String: Any] {
+        let bars = values.enumerated().map { index, value -> [String: Any] in
+            let day = calendar.date(byAdding: .day, value: index - (values.count - 1), to: startOfToday) ?? startOfToday
+            return ["index": index, "start": day.brightISOZoned, "value": value, "segments": []]
+        }
+        return ["family": "bar", "slot": "day", "slot_count": values.count, "bars": bars, "headline": "average", "split": []]
+    }
+
     private static func weeks(_ count: Int) -> [String: Any] {
         let start = calendar.date(byAdding: .day, value: -(count * 7 - 1), to: startOfToday) ?? startOfToday
         let end = calendar.date(byAdding: .day, value: 1, to: startOfToday) ?? .now

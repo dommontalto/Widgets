@@ -25,6 +25,9 @@ extension Animation {
     static let brightChartReveal: Animation = .easeInOut(duration: 0.5)
     static let brightSendFlight: Animation = .interpolatingSpring(duration: 0.2, bounce: 0, initialVelocity: 0)
 
+    // A Health widget arriving: the grid's entrance, and a chart landing in a Lighthouse reply.
+    static let brightWidgetEntrance: Animation = .spring(response: 0.5, dampingFraction: 0.82)
+
     static func brightStaggered(_ delay: Double) -> Animation {
         .easeInOut(duration: 0.3).delay(delay)
     }

@@ -12,12 +12,19 @@ struct LighthouseChartView: View {
     let chart: LighthouseBlock.Chart
     var onTap: (HealthWidgetKind) -> Void = { _ in }
 
+    @State private var hasArrived = false
+
     var body: some View {
         if let inputs = LighthouseChartInputs(chart) {
             LighthouseChartWidget(chart: chart, inputs: inputs)
-                .environment(\.brightCardColorOverride, .defaultCards)
                 .aspectRatio(inputs.size == .large ? Constants.largeAspect : Constants.mediumAspect, contentMode: .fit)
                 .frame(maxWidth: .infinity)
+                // Rises in the way a widget arrives on the Health grid.
+                .opacity(hasArrived ? .opaque : .zero)
+                .offset(y: hasArrived ? .zero : Constants.entranceRise)
+                .onAppear {
+                    withAnimation(.brightWidgetEntrance) { hasArrived = true }
+                }
                 .contentShape(Rectangle())
                 .simultaneousGesture(openGesture(inputs.kind))
                 .accessibilityElement(children: .ignore)
@@ -43,6 +50,7 @@ struct LighthouseChartView: View {
         static let mediumAspect: CGFloat = 357 / 171
         static let largeAspect: CGFloat = 1
         static let openMaxPressDuration: Double = 0.3
+        static let entranceRise: CGFloat = .spacing4x
     }
 }
 

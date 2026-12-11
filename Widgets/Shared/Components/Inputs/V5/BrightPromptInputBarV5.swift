@@ -310,8 +310,14 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         var imageColor: Color? {
             switch self {
             case .dictating, .stop: .defaultRed
-            case .send, .dictate: nil
+            case .send: .defaultBlackWhite
+            case .dictate: nil
             }
+        }
+
+        // Send stands out solid: white on dark, black on light.
+        var color: Color? {
+            self == .send ? .defaultWhiteBlack : nil
         }
     }
 
@@ -336,6 +342,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         BrightRoundButton(
             systemImage: action.symbol,
             size: .medium,
+            color: action.color,
             imageColor: action.imageColor
         ) {
             switch action {
