@@ -52,7 +52,6 @@ struct LighthouseScreen: View {
         .onDisappear {
             if viewModel.isWhisper, !viewModel.keepsChatOnClose { viewModel.startNewChat() }
             viewModel.keepsChatOnClose = false
-            viewModel.showsSuggestions = false
         }
         .modifier(LighthouseScreenPresentations(
             viewModel: viewModel,

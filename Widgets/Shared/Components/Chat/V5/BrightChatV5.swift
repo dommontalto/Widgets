@@ -663,6 +663,13 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
         }
         .animation(.brightEaseInOut, value: messages.isEmpty)
         .animation(.brightEaseInOut, value: topics?.isShown.wrappedValue)
+        .brightSuggestionsBackdropV5(isShown: topics?.isShown.wrappedValue ?? false, isTopicOpen: openTopicID != nil) {
+            if openTopicID != nil {
+                openTopicID = nil
+            } else {
+                topics?.isShown.wrappedValue = false
+            }
+        }
         .coordinateSpace(.named(BrightChatSpace.input))
         .overlay(alignment: .topLeading) { sentSource }
         .disabled(isDismissDragging)

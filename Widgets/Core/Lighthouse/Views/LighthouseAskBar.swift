@@ -21,7 +21,6 @@ struct LighthouseAskBar: View {
     @State private var attachmentSource: BrightChatAttachmentSource?
     @State private var showsTopics = false
     @State private var openTopicID: BrightSuggestionTopic.ID?
-    @State private var contentHeight: CGFloat = 0
     @FocusState private var isFocused: Bool
 
     // The room a screen leaves under its content so the last of it scrolls clear of the bar.
@@ -41,47 +40,19 @@ struct LighthouseAskBar: View {
                 .padding(.horizontal, BrightPromptBarMetrics.margin)
         }
         .padding(.bottom, BrightPromptBarMetrics.bottomGap)
-        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
-        .background(alignment: .bottom) { backdrop }
-        // Measured from the screen's bottom edge, as in Lighthouse, not from above the home indicator.
-        .ignoresSafeArea(.container, edges: .bottom)
-        .preference(key: LighthouseAskBarTypingKey.self, value: isFocused)
-        .animation(.brightEaseInOut, value: showsTopics)
-        .animation(.brightEaseInOut, value: openTopicID)
-        .lighthouseAttachmentPickers(source: $attachmentSource, attachments: $attachments)
-    }
-
-    // Frosts the screen under the suggestions so they read over it, fading out above them; an open
-    // topic's prompts stack higher, so the frost reaches further up with them. A tap on it puts
-    // the open topic away, then the suggestions.
-    private var backdrop: some View {
-        let fade = openTopicID == nil ? Constants.backdropFade : Constants.backdropOpenFade
-        let height = contentHeight + fade
-        return ZStack {
-            Rectangle().fill(.ultraThinMaterial)
-            Color.defaultBackground.opacity(.lowOpacity)
-        }
-        .frame(height: height)
-        .mask {
-            LinearGradient(
-                stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black, location: height > 0 ? fade / height : 0),
-                    .init(color: .black, location: 1),
-                ],
-                startPoint: .top,
-                endPoint: .bottom
-            )
-        }
-        .opacity(showsTopics ? .opaque : .zero)
-        .allowsHitTesting(showsTopics)
-        .onTapGesture {
+        .brightSuggestionsBackdropV5(isShown: showsTopics, isTopicOpen: openTopicID != nil) {
             if openTopicID != nil {
                 openTopicID = nil
             } else {
                 showsTopics = false
             }
         }
+        // Measured from the screen's bottom edge, as in Lighthouse, not from above the home indicator.
+        .ignoresSafeArea(.container, edges: .bottom)
+        .preference(key: LighthouseAskBarTypingKey.self, value: isFocused)
+        .animation(.brightEaseInOut, value: showsTopics)
+        .animation(.brightEaseInOut, value: openTopicID)
+        .lighthouseAttachmentPickers(source: $attachmentSource, attachments: $attachments)
     }
 
     private var bar: some View {
@@ -135,8 +106,6 @@ struct LighthouseAskBar: View {
 
     private enum Constants {
         static let openLabel = "Open Lighthouse"
-        static let backdropFade: CGFloat = .spacing12x
-        static let backdropOpenFade: CGFloat = .spacing12x * 2
     }
 }
 

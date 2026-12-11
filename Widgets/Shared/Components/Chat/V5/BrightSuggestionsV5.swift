@@ -318,3 +318,57 @@ enum BrightSuggestionsDemo {
         .padding(.vertical, .spacing3x)
         .background(Color.defaultBackground)
 }
+
+extension View {
+    // Frosts what's behind the suggestions so they read over it, fading out above them; an open
+    // topic's prompts stack higher, so the frost reaches further up with them. Laid behind the
+    // suggestions and the bar together, from the bottom; a tap on it calls onTap.
+    func brightSuggestionsBackdropV5(isShown: Bool, isTopicOpen: Bool, onTap: @escaping () -> Void) -> some View {
+        modifier(BrightSuggestionsBackdrop(isShown: isShown, isTopicOpen: isTopicOpen, onTap: onTap))
+    }
+}
+
+private struct BrightSuggestionsBackdrop: ViewModifier {
+    let isShown: Bool
+    let isTopicOpen: Bool
+    let onTap: () -> Void
+
+    @State private var contentHeight: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            .background(alignment: .bottom) { backdrop }
+            .animation(.brightEaseInOut, value: isShown)
+            .animation(.brightEaseInOut, value: isTopicOpen)
+    }
+
+    private var backdrop: some View {
+        let fade = isTopicOpen ? BrightSuggestionsBackdropConstants.openFade : BrightSuggestionsBackdropConstants.fade
+        let height = contentHeight + fade
+        return ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Color.defaultBackground.opacity(.lowOpacity)
+        }
+        .frame(height: height)
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: height > 0 ? fade / height : 0),
+                    .init(color: .black, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .opacity(isShown ? .opaque : .zero)
+        .allowsHitTesting(isShown)
+        .onTapGesture(perform: onTap)
+    }
+}
+
+private enum BrightSuggestionsBackdropConstants {
+    static let fade: CGFloat = .spacing12x
+    static let openFade: CGFloat = .spacing12x * 2
+}

@@ -87,6 +87,8 @@ extension LighthouseViewModel {
     // A question sent while Lighthouse is answering waits for that answer (LH-QUEUE): one turn at a time per chat.
     func send(_ text: String, attachments: [BrightChatAttachment] = [], replyTo: String? = nil, allowOnce: [String]? = nil,
                 disclosed: Bool = false) {
+        // Sending puts the suggestions away, however the question was sent.
+        showsSuggestions = false
         if !LighthouseConsent.hasAccepted {
             consentRequest = .init(text: text, attachments: attachments, replyTo: replyTo, allowOnce: allowOnce)
             return

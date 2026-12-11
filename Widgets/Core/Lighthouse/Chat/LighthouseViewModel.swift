@@ -14,8 +14,8 @@ class LighthouseViewModel {
     var inputText: String = ""
     // The input's placeholder when an opener fixed one, like Describe's; nil shows the usual one.
     var placeholder: String?
-    // The suggestions above the input, opened by the bar's sparkles or by the ask bar on inner screens.
-    var showsSuggestions = false
+    // The suggestions above the input: showing in a new chat, put away by sending, and toggled by the sparkles.
+    var showsSuggestions = true
     var startsDictation = false
     // The chat thread: what was asked, and the answers that came back.
     var messages: [LighthouseChatMessage] = []
@@ -79,6 +79,7 @@ class LighthouseViewModel {
 
     // A fresh thread: anything still being worked out is dropped with it.
     func startNewChat() {
+        showsSuggestions = true
         cancelActiveTask()
         clearResponse()
         startNewThread()

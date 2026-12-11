@@ -39,6 +39,8 @@ struct MainDockView: View {
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { askBarFrame = $0 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
+                // Held above the tab view while it leaves; a ZStack drops a removed view's order, so it slid away unseen.
+                .zIndex(1)
             }
         }
         .animation(.brightEaseInOut, value: showsAskBar)
