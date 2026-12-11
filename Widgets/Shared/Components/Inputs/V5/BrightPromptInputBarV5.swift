@@ -168,6 +168,8 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         .animation(.brightBouncy, value: isBusy)
         .animation(.brightSnappy, value: attachments)
         .animation(.brightSnappy, value: action)
+        // Typing only moves things when the bar opens out, closes or gains a line, and those glide.
+        .animation(.brightSnappy, value: text)
         .onDisappear { dictation.stop() }
         .onChange(of: dictation.isStartRequested, initial: true) { _, isStartRequested in
             guard isStartRequested else { return }
@@ -389,7 +391,9 @@ struct BrightPromptBarLayout: Layout {
         var rowHeight: CGFloat
 
         var height: CGFloat {
-            isWrapped ? fieldHeight + rowHeight : max(fieldHeight, rowHeight)
+            isWrapped
+                ? BrightPromptBarLayoutConstants.wrappedTop + fieldHeight + BrightPromptBarLayoutConstants.wrappedGap + rowHeight
+                : max(fieldHeight, rowHeight)
         }
     }
 
@@ -462,7 +466,7 @@ struct BrightPromptBarLayout: Layout {
         if let field = parts.field {
             let fieldSize = ProposedViewSize(width: arrangement.fieldWidth, height: arrangement.fieldHeight)
             if arrangement.isWrapped {
-                field.place(at: CGPoint(x: bounds.minX, y: bounds.minY), anchor: .topLeading, proposal: fieldSize)
+                field.place(at: CGPoint(x: bounds.minX, y: bounds.minY + BrightPromptBarLayoutConstants.wrappedTop), anchor: .topLeading, proposal: fieldSize)
             } else {
                 // Flush after the leading controls, centred on the row.
                 let fieldX = parts.leading.isEmpty ? bounds.minX : x - spacing
@@ -485,6 +489,13 @@ struct BrightPromptBarLayout: Layout {
         static let fieldPadding: CGFloat = .spacing105x
         static let breakMargin: CGFloat = .spacing1x
     }
+}
+
+// Room the opened-out bar gives its text: above it, so it starts as far from the bar's top as from
+// its side, and between it and the buttons.
+private enum BrightPromptBarLayoutConstants {
+    static let wrappedTop: CGFloat = .spacing05x
+    static let wrappedGap: CGFloat = .spacing1x
 }
 
 struct BrightPromptBarFieldKey: LayoutValueKey {
