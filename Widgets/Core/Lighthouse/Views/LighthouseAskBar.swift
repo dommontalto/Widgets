@@ -151,6 +151,11 @@ private struct LighthouseAskBarClearance: ViewModifier {
             // The bar, the gap under it, and a gap above it.
             .safeAreaPadding(.bottom, barHeight + BrightPromptBarMetrics.bottomGap + .spacing2x)
             .ignoresSafeArea(.container, edges: .bottom)
+            // Going back puts the ask bar's keyboard away as the swipe starts, as Lighthouse does
+            // when its side menu slides in, so it doesn't drop as the screen leaves.
+            .brightBackSwipeV5 {
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+            }
     }
 }
 

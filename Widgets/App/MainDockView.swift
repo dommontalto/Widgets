@@ -35,6 +35,12 @@ struct MainDockView: View {
         ZStack(alignment: .bottom) {
             tabView
                 .environment(\.lighthouseAskBarHeight, askBarHeight)
+                // A tap on the screen behind puts the ask bar's keyboard away; it still reaches the
+                // screen, so scrolling and buttons work as normal.
+                .simultaneousGesture(TapGesture().onEnded {
+                    guard isAskBarTyping else { return }
+                    UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+                })
             plusOverlayButton
 
             if showsAskBar {
@@ -63,6 +69,8 @@ struct MainDockView: View {
         // A fresh bar on each inner screen, as when it held its own text.
         .onChange(of: showsAskBar) { _, shows in
             if !shows {
+                // Back by the button rather than a swipe: the keyboard goes as the screen does.
+                UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
                 askBarText = ""
                 askBarAttachments = []
             }
