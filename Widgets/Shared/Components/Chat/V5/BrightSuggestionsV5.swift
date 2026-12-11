@@ -10,6 +10,8 @@ struct BrightSuggestionTopic: Identifiable, Hashable {
     let systemImage: String
     let prompts: [String]
     var isFixed = false
+    // A fixed topic shows its first few prompts unless this lists them all.
+    var showsAll = false
 
     var id: String { title }
 }
@@ -173,7 +175,8 @@ struct BrightSuggestionsV5: View {
     }
 
     private func prompts(in topic: BrightSuggestionTopic) -> [String] {
-        topic.isFixed ? Array(topic.prompts.prefix(count)) : shown[topic.id] ?? Array(topic.prompts.prefix(count))
+        if topic.isFixed, topic.showsAll { return topic.prompts }
+        return topic.isFixed ? Array(topic.prompts.prefix(count)) : shown[topic.id] ?? Array(topic.prompts.prefix(count))
     }
 
     private func deal(from topic: BrightSuggestionTopic) {

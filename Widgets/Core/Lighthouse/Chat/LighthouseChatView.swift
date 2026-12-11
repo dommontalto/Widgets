@@ -56,14 +56,6 @@ struct LighthouseChatView: View {
             isTyping: isTyping,
             showsThinkingOrb: false,
             focusesOnAppear: false,
-            suggestions: viewModel.isWhisper ? nil : BrightChatSuggestions(
-                prompts: quickActions,
-                custom: viewModel.customPrompts,
-                onTap: tapQuickAction,
-                // TODO: Decide whether to delete custom prompt creation.
-//                onAdd: { viewModel.addCustomPrompt($0) },
-                onDelete: { viewModel.deleteCustomPrompt($0) }
-            ),
             onSend: send,
             onStop: { viewModel.cancelActiveTask() },
             onRetry: { viewModel.retry() },
@@ -91,7 +83,7 @@ struct LighthouseChatView: View {
                 }
             },
             modelPicker: {
-                HStack(spacing: .spacing1x) {
+                HStack(spacing: .spacing2x) {
                     modelPickerButton
                     speedMenu
                 }
@@ -103,9 +95,9 @@ struct LighthouseChatView: View {
         .overlay {
             if isWelcomeShown {
                 welcome
-                    .opacity(isTopicOpen && isTyping.wrappedValue ? .zero : .opaque)
+                    .opacity(isTopicOpen ? .zero : .opaque)
                     .animation(.brightEaseInOut, value: isTopicOpen)
-                    .allowsHitTesting(!(isTopicOpen && isTyping.wrappedValue))
+                    .allowsHitTesting(!isTopicOpen)
                     .transition(.opacity)
             }
         }
@@ -133,7 +125,7 @@ struct LighthouseChatView: View {
             Spacer(minLength: .spacing0x)
 
             VStack(spacing: .spacing3x) {
-                LighthouseWelcomeOrb(size: Constants.welcomeOrbSize, isWhisper: viewModel.isWhisper)
+                LighthouseWelcomeOrb(size: Constants.welcomeOrbSize)
                     .onGeometryChange(for: CGPoint.self) { proxy in
                         let frame = proxy.frame(in: .global)
                         return CGPoint(x: frame.midX, y: frame.midY)
@@ -242,19 +234,6 @@ struct LighthouseChatView: View {
         .compositingGroup()
     }
 
-    // Chips for features the engine doesn't have yet stay hidden.
-    private var quickActions: [BrightChatExample] {
-         Constants.quickActions.filter { !Constants.unservedActions.contains($0.prompt) }
-    }
-
-    private func tapQuickAction(_ prompt: String) {
-        if prompt == LighthouseAction.checkIn.prompt {
-            viewModel.showingCheckIns = true
-        } else {
-            viewModel.send(prompt)
-        }
-    }
-
     private func send(_ text: String) {
         let sent = attachments
         withAnimation(.brightSnappy) {
@@ -264,7 +243,7 @@ struct LighthouseChatView: View {
     }
 
     private enum Constants {
-        static let welcomeOrbSize: CGFloat = 140
+        static let welcomeOrbSize: CGFloat = 120
         static let welcomeShimmer: TimeInterval = 3
         static let typingLift: CGFloat = .spacing4x
         static let welcomeTitle = "Ask about the full picture of your health"
@@ -276,69 +255,88 @@ struct LighthouseChatView: View {
         static let ownKeyValue = "On your API key"
         static let modelLabel = "Model"
         static let yourKeySuffix = "· your key"
-        static let quickActions = [
-            BrightChatExample("bell.badge.waveform", "Create alerts"),
-            BrightChatExample("person.fill.checkmark.and.xmark", "Check In"),
-            BrightChatExample("figure.indoor.cycle", "Create workout program"),
-            BrightChatExample(
-                "chevron.compact.up.chevron.compact.right.chevron.compact.down.chevron.compact.left",
-                "Create waypoint"
-            ),
-            BrightChatExample("graph.3d", "Trend analysis"),
-            BrightChatExample("graph.2d", "Forecast metrics"),
-            BrightChatExample("fork.knife", "Log food"),
-        ]
-        static let unservedActions: Set<String> = ["Create alerts"]
     }
 }
 
 private struct LighthouseWelcomeOrb: View {
     let size: CGFloat
-    let isWhisper: Bool
 
     @State private var origin = CGPoint.zero
     @State private var taps = 0
     @State private var boost = 0.0
     @State private var isPressed = false
+    @State private var holdStart: Date?
+    @State private var isHolding = false
+    @State private var hasArrived = false
 
     var body: some View {
         BrightSolvingGalaxyV5(state: .idle, size: size, audioLevel: boost)
-            .overlay {
-                Image(ImageNames.lighthouseWhisperV5)
-                    .renderingMode(.template)
-                    .resizable()
-                    .scaledToFit()
-                    .foregroundStyle(Color.white)
-                    .frame(width: size * LighthouseWelcomeOrbConstants.whisperIconScale, height: size * LighthouseWelcomeOrbConstants.whisperIconScale)
-                    .opacity(isWhisper ? .opaque : .zero)
-                    .scaleEffect(isWhisper ? 1 : LighthouseWelcomeOrbConstants.pressedScale)
-                    .animation(.brightEaseInOut, value: isWhisper)
-                    .allowsHitTesting(false)
-            }
             .brightTapRippleV5(origin: origin, trigger: taps)
-            .scaleEffect(isPressed ? LighthouseWelcomeOrbConstants.pressedScale : 1)
-            .animation(.brightBouncy, value: isPressed)
+            .scaleEffect(scale)
+            .animation(isHolding ? .brightDraw : .brightBouncy, value: scale)
+            .opacity(hasArrived ? .opaque : .zero)
+            .blur(radius: hasArrived ? .zero : Constants.arrivalBlur)
             .contentShape(Circle())
-            .onTapGesture { location in
-                origin = location
-                taps += 1
-            }
+            .gesture(press)
             .brightHapticV5(.medium, trigger: taps)
+            .brightHapticV5(.light, trigger: isHolding) { _, holding in holding }
             .task(id: taps) {
                 guard taps > 0 else { return }
                 isPressed = true
                 boost = 1
-                try? await Task.sleep(for: LighthouseWelcomeOrbConstants.pressDuration)
+                try? await Task.sleep(for: Constants.pressDuration)
                 isPressed = false
-                try? await Task.sleep(for: LighthouseWelcomeOrbConstants.boostDuration)
+                try? await Task.sleep(for: Constants.boostDuration)
                 boost = 0
             }
+            // A hold squeezes the orb slowly and stirs it until the finger lifts.
+            .task(id: holdStart) {
+                guard holdStart != nil else { return }
+                try? await Task.sleep(for: Constants.holdDelay)
+                guard !Task.isCancelled, holdStart != nil else { return }
+                isHolding = true
+                boost = 1
+            }
+            // It grows in from small and soft, stirred as it lands.
+            .task {
+                boost = 1
+                withAnimation(.brightReveal) { hasArrived = true }
+                try? await Task.sleep(for: Constants.arrivalSettle)
+                if !isHolding { boost = 0 }
+            }
     }
+
+    private var scale: CGFloat {
+        if !hasArrived { return Constants.arrivalScale }
+        if isHolding { return Constants.holdScale }
+        return isPressed ? Constants.pressedScale : 1
+    }
+
+    private var press: some Gesture {
+        DragGesture(minimumDistance: .zero)
+            .onChanged { value in
+                guard holdStart == nil else { return }
+                holdStart = .now
+                origin = value.startLocation
+                isPressed = true
+            }
+            .onEnded { _ in
+                holdStart = nil
+                isHolding = false
+                taps += 1
+            }
+    }
+
+    private typealias Constants = LighthouseWelcomeOrbConstants
 }
 
 private enum LighthouseWelcomeOrbConstants {
     static let pressedScale: CGFloat = 0.92
-    static let whisperIconScale: CGFloat = 0.4
+    static let holdScale: CGFloat = 0.84
+    static let arrivalScale: CGFloat = 0.6
+    static let arrivalBlur: CGFloat = .spacing2x
     static let pressDuration: Duration = .milliseconds(120)
     static let boostDuration: Duration = .milliseconds(450)
+    static let holdDelay: Duration = .milliseconds(250)
+    static let arrivalSettle: Duration = .milliseconds(800)
 }

@@ -108,14 +108,14 @@ struct MainDockView: View {
 
     private func openLighthouse(_ action: LighthouseAction?) {
         guard lighthouseRequest == nil else { return }
-        lighthouse.cancelActiveTask()
+        lighthouse.startNewChat()
         if let action { lighthouse.start(action) }
         present(LighthouseRequest(source: plusFrame))
     }
 
     private func openLighthouse(prompt: String?, from source: CGRect) {
         guard lighthouseRequest == nil else { return }
-        lighthouse.cancelActiveTask()
+        lighthouse.startNewChat()
         if let prompt { lighthouse.handleSuggestionTapped(prompt) }
         present(LighthouseRequest(source: source))
     }

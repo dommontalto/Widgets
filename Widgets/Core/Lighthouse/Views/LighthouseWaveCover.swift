@@ -81,6 +81,7 @@ struct LighthouseWaveCover<Content: View>: View {
         style.cornerRadius = Double(CGFloat.screenCornerRadius)
         style.strength = LighthouseWaveCoverConstants.strength
         style.rimStrength = LighthouseWaveCoverConstants.rimStrength
+        style.rimUnevenness = LighthouseWaveCoverConstants.rimUnevenness
         style.hairlineOpacity = LighthouseWaveCoverConstants.hairlineOpacity
         style.palette = DistortionWavePalette(
             colors: [LighthouseWaveCoverConstants.skyBlue, LighthouseWaveCoverConstants.cyan],
@@ -109,6 +110,7 @@ private enum LighthouseWaveCoverConstants {
     static let cyan = DistortionWaveColor(hex: 0x00EEFF)
     static let strength = 0.7
     static let rimStrength = 0.6
+    static let rimUnevenness = 0.5
     static let hairlineOpacity = 0.7
     static let travel = 1.4
     static let linger = 0.6

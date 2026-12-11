@@ -15,6 +15,7 @@ struct LighthouseScreen: View {
     @State private var showingHistory = false
     @State private var isMenuOpen = false
     @State private var isIntroOpen = false
+    @State private var showsWhisperLabel = false
     @State private var attachments = [BrightChatAttachment]()
     @State private var attachmentSource: BrightChatAttachmentSource?
     @State private var pickedPhotos = [PhotosPickerItem]()
@@ -81,7 +82,17 @@ struct LighthouseScreen: View {
     }
 
     private var suggestionTopics: [BrightSuggestionTopic] {
-        (screenTopic.map { [$0] } ?? []) + BrightSuggestionsDemo.topics
+        [startersTopic] + (screenTopic.map { [$0] } ?? []) + BrightSuggestionsDemo.topics
+    }
+
+    private var startersTopic: BrightSuggestionTopic {
+        BrightSuggestionTopic(
+            title: Constants.startersTitle,
+            systemImage: Constants.startersSymbol,
+            prompts: Constants.starters + viewModel.customPrompts,
+            isFixed: true,
+            showsAll: true
+        )
     }
 
     private var screenTopic: BrightSuggestionTopic? {
@@ -97,6 +108,10 @@ struct LighthouseScreen: View {
 
     private func sendStarter(_ question: String) {
         guard !viewModel.isLoading else { return }
+        guard question != LighthouseAction.checkIn.prompt else {
+            viewModel.showingCheckIns = true
+            return
+        }
         withAnimation(.brightSnappy) { viewModel.send(question) }
     }
 
@@ -136,12 +151,26 @@ struct LighthouseScreen: View {
             .accessibilityLabel(Constants.whisperTitle)
             .accessibilityAddTraits(viewModel.isWhisper ? .isSelected : [])
 
+            if showsWhisperLabel {
+                BrightText(Constants.temporaryChatTitle, size: .body1, color: .semiLightTextColor)
+                    .lineLimit(1)
+                    .transition(.opacity)
+                    .accessibilityHidden(true)
+            }
+
             Spacer(minLength: .spacing0x)
 
             BrightRoundButton(systemImage: "xmark", size: .large, onTapCallback: onClose)
                 .accessibilityLabel(Constants.closeLabel)
         }
         .padding(.horizontal, .spacing3x)
+        .task(id: viewModel.isWhisper) {
+            withAnimation(.brightEaseInOut) { showsWhisperLabel = viewModel.isWhisper }
+            guard viewModel.isWhisper else { return }
+            try? await Task.sleep(for: Constants.whisperLabelDuration)
+            guard !Task.isCancelled else { return }
+            withAnimation(.brightEaseInOut) { showsWhisperLabel = false }
+        }
     }
 
     private var chat: some View {
@@ -210,7 +239,20 @@ struct LighthouseScreen: View {
         static let menuLabel = "Lighthouse menu"
         static let closeLabel = "Close"
         static let suggestedTitle = "Suggested"
+        static let startersTitle = "Starters"
+        static let startersSymbol = "bolt.fill"
+        static let starters = [
+            "Describe",
+            LighthouseAction.checkIn.prompt,
+            "Create waypoint",
+            "Log Activity",
+            "Log Hydration",
+            "Log Nutrition",
+            "Log Weight",
+        ]
         static let whisperTitle = "Whisper mode"
+        static let temporaryChatTitle = "Temporary Chat"
+        static let whisperLabelDuration: Duration = .seconds(3)
     }
 }
 

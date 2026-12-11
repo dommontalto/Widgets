@@ -100,11 +100,14 @@ struct LighthouseMenuView: View {
                 .clipShape(Circle())
                 .lighthouseModelSheen(viewModel.selectedModel.tint)
 
-            BrightText(viewModel.selectedModel.selectedTier().name, size: .heading, color: .semiLightTextColor)
+            BrightText(Constants.modelTitle, size: .heading, color: .semiLightTextColor)
 
             Spacer(minLength: .spacing2x)
 
-            BrightPillButton(Constants.switchTitle, buttonSize: .small, onTapCallback: onSwitchModel)
+            Button(action: onSwitchModel) {
+                BrightTextMenuV5(viewModel.selectedModel.selectedTier().name)
+            }
+            .buttonStyle(.plain)
         }
     }
 
@@ -344,7 +347,7 @@ struct LighthouseMenuView: View {
 
     private enum Constants {
         static let searchPlaceholder = "Search chats"
-        static let switchTitle = "Switch"
+        static let modelTitle = "Model"
         static let checkInTitle = "Check in"
         static let temporaryChatTitle = "Temporary Chat"
         static let settingsTitle = "Settings"

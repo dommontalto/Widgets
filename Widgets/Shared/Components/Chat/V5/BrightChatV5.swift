@@ -263,9 +263,11 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                 .containerRelativeFrame(.horizontal)
             }
             // A thread opens on its end, but an answer growing under the
-            // reader leaves what they're reading where it is.
+            // reader leaves what they're reading where it is. A thread
+            // shorter than the screen hangs from the top, so a first message
+            // lands top right at once instead of rising from the bottom.
             .defaultScrollAnchor(.bottom, for: .initialOffset)
-            .defaultScrollAnchor(.bottom, for: .alignment)
+            .defaultScrollAnchor(.top, for: .alignment)
             .defaultScrollAnchor(.top, for: .sizeChanges)
             .onScrollGeometryChange(for: Bool.self) { geo in
                 let remaining = geo.contentSize.height - geo.contentOffset.y - geo.containerSize.height
@@ -285,7 +287,9 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                 geo.containerSize.height - geo.contentInsets.top - geo.contentInsets.bottom
             } action: { _, height in
                 viewport.height = height
-                if gapViewportHeight == 0 { gapViewportHeight = height }
+                // A send puts the keyboard away as the question lands, so the
+                // gap keeps growing with the screen until the question settles.
+                if gapViewportHeight == 0 || pendingQuestionID != nil { gapViewportHeight = height }
             }
             // Sits just above the input card, riding the keyboard with it.
 //            .overlay(alignment: .bottom) {
@@ -333,6 +337,11 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
             .onChange(of: questionGap) {
                 guard let id = pendingQuestionID else { return }
                 withAnimation(.brightSnappy) { proxy.scrollTo(id, anchor: .top) }
+            }
+            // Opening the keyboard near the end keeps the latest message in view above it.
+            .onChange(of: isTyping.wrappedValue) { _, isTyping in
+                guard isTyping, !messages.isEmpty, !isAwayFromBottom else { return }
+                withAnimation(.brightSnappy) { proxy.scrollTo(Constants.bottomID, anchor: .bottom) }
             }
             .onChange(of: isThinking) { _, isThinking in
                 guard isThinking, showsThinkingOrb else { return }
@@ -614,7 +623,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                 modelPicker
             }
             .padding(.horizontal, .spacing3x)
-            .padding(.bottom, .spacing5x)
+            .padding(.bottom, isTyping.wrappedValue ? .spacing1x : .spacing3x)
         }
         .animation(.brightEaseInOut, value: messages.isEmpty)
         .coordinateSpace(.named(BrightChatSpace.input))
