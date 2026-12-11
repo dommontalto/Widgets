@@ -17,10 +17,6 @@ class LighthouseViewModel {
     // The suggestions above the input, opened by the bar's sparkles or by the ask bar on inner screens.
     var showsSuggestions = false
     var startsDictation = false
-    // A picker the ask bar on an inner screen asked for, shown once Lighthouse opens.
-    var startsAttachment: BrightChatAttachmentSource?
-    // Opened from the ask bar mid-typing, so the keyboard stays up in Lighthouse.
-    var startsTyping = false
     // The chat thread: what was asked, and the answers that came back.
     var messages: [LighthouseChatMessage] = []
     var isLoading: Bool = false

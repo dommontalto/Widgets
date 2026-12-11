@@ -33,13 +33,9 @@ struct MainDockView: View {
 
             if showsAskBar {
                 LighthouseAskBar(model: lighthouse.selectedModel, topics: lighthouse.suggestionTopics) {
-                    lighthouse.startsTyping = isAskBarTyping
                     openLighthouse(prompt: nil, from: askBarSource)
-                } onAsk: { question in
-                    openLighthouse(prompt: question, from: askBarSource)
-                } onAttach: { source in
-                    openLighthouse(prompt: nil, from: askBarSource)
-                    lighthouse.startsAttachment = source
+                } onAsk: { question, attachments in
+                    openLighthouse(prompt: question, attachments: attachments, from: askBarSource)
                 }
                 .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { askBarFrame = $0 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -118,10 +114,12 @@ struct MainDockView: View {
         present(LighthouseRequest(source: plusFrame))
     }
 
-    private func openLighthouse(prompt: String?, from source: CGRect) {
+    private func openLighthouse(prompt: String?, attachments: [BrightChatAttachment] = [], from source: CGRect) {
         guard lighthouseRequest == nil else { return }
         lighthouse.startNewChat()
-        if let prompt { lighthouse.handleSuggestionTapped(prompt) }
+        if let prompt, !prompt.isEmpty || !attachments.isEmpty {
+            lighthouse.send(prompt, attachments: attachments)
+        }
         present(LighthouseRequest(source: source))
     }
 

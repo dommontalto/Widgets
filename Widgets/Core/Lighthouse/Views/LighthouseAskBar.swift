@@ -7,33 +7,32 @@
 
 import SwiftUI
 
-// Stands where the dock was on inner screens: a question typed here, or picked from the topics the
-// sparkles open above it, is asked in Lighthouse, and the orb opens Lighthouse as it is.
+// Stands where the dock was on inner screens: Lighthouse's own input bar, so it types, attaches and
+// shows suggestions the same way. What's sent here, or picked from the topics, is asked in
+// Lighthouse with its attachments, and the orb opens Lighthouse.
 struct LighthouseAskBar: View {
     let model: LighthouseModel
     let topics: [BrightSuggestionTopic]
     let onOpen: () -> Void
-    let onAsk: (String) -> Void
-    let onAttach: (BrightChatAttachmentSource) -> Void
+    let onAsk: (String, [BrightChatAttachment]) -> Void
 
     @State private var text = ""
+    @State private var attachments: [BrightChatAttachment] = []
+    @State private var attachmentSource: BrightChatAttachmentSource?
     @State private var showsTopics = false
     @State private var openTopicID: BrightSuggestionTopic.ID?
+    @State private var contentHeight: CGFloat = 0
     @FocusState private var isFocused: Bool
 
     // The room a screen leaves under its content so the last of it scrolls clear of the bar.
     static let clearance: CGFloat = BrightPromptBarMetrics.height + .spacing2x
-
-    private var hasText: Bool {
-        !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-    }
 
     var body: some View {
         VStack(spacing: .spacing1x) {
             if showsTopics {
                 BrightSuggestionsV5(topics: topics, openID: $openTopicID) { prompt in
                     showsTopics = false
-                    onAsk(prompt)
+                    onAsk(prompt, [])
                 }
                 .transition(.opacity)
             }
@@ -41,19 +40,72 @@ struct LighthouseAskBar: View {
             bar
                 .padding(.horizontal, BrightPromptBarMetrics.margin)
         }
-        .padding(.bottom, isFocused ? BrightPromptBarMetrics.typingGap : BrightPromptBarMetrics.margin)
+        .padding(.bottom, BrightPromptBarMetrics.bottomGap)
+        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+        .background(alignment: .bottom) { backdrop }
         // Measured from the screen's bottom edge, as in Lighthouse, not from above the home indicator.
         .ignoresSafeArea(.container, edges: .bottom)
         .preference(key: LighthouseAskBarTypingKey.self, value: isFocused)
         .animation(.brightEaseInOut, value: showsTopics)
-        .animation(.brightSnappy, value: isFocused)
-        .animation(.brightSnappy, value: hasText)
+        .animation(.brightEaseInOut, value: openTopicID)
+        .lighthouseAttachmentPickers(source: $attachmentSource, attachments: $attachments)
+    }
+
+    // Frosts the screen under the suggestions so they read over it, fading out above them; an open
+    // topic's prompts stack higher, so the frost reaches further up with them. A tap on it puts
+    // the open topic away, then the suggestions.
+    private var backdrop: some View {
+        let fade = openTopicID == nil ? Constants.backdropFade : Constants.backdropOpenFade
+        let height = contentHeight + fade
+        return ZStack {
+            Rectangle().fill(.ultraThinMaterial)
+            Color.defaultBackground.opacity(.lowOpacity)
+        }
+        .frame(height: height)
+        .mask {
+            LinearGradient(
+                stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: height > 0 ? fade / height : 0),
+                    .init(color: .black, location: 1),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+        }
+        .opacity(showsTopics ? .opaque : .zero)
+        .allowsHitTesting(showsTopics)
+        .onTapGesture {
+            if openTopicID != nil {
+                openTopicID = nil
+            } else {
+                showsTopics = false
+            }
+        }
     }
 
     private var bar: some View {
-        HStack(alignment: .bottom, spacing: .spacing1x) {
+        BrightPromptInputBarV5(
+            text: $text,
+            attachments: $attachments,
+            isBusy: false,
+            isFocused: $isFocused,
+            showsModelPicker: true,
+            onSend: ask,
+            onStop: {},
+            onAttach: { source in
+                isFocused = false
+                attachmentSource = source
+            },
+            onSuggest: {
+                openTopicID = nil
+                showsTopics.toggle()
+            },
+            isSuggesting: showsTopics
+        ) {
             Button {
                 BrightHaptic.light.play()
+                isFocused = false
                 onOpen()
             } label: {
                 Image(model.tierImageName)
@@ -66,101 +118,25 @@ struct LighthouseAskBar: View {
             }
             .buttonStyle(.plain)
             .accessibilityLabel(Constants.openLabel)
-
-            field
-
-            attachMenu
-
-            actionButton
-        }
-        .padding(BrightPromptBarMetrics.inset)
-        .frame(minHeight: BrightPromptBarMetrics.height)
-        .contentShape(Capsule())
-        .onTapGesture { isFocused = true }
-        .modifier(BrightGlassEffectV5())
-    }
-
-    private var field: some View {
-        ZStack(alignment: .leading) {
-            if text.isEmpty {
-                BrightText(Constants.placeholder, size: .body1, color: .lightTextColor)
-                    .lineLimit(1)
-                    .allowsHitTesting(false)
-            }
-
-            TextField("", text: $text, axis: .vertical)
-                .accessibilityLabel(Constants.placeholder)
-                .font(.standard(size: .body1, weight: .regular))
-                .foregroundStyle(Color.textColor)
-                .lineLimit(1 ... Constants.maxLines)
-                .focused($isFocused)
-                .submitLabel(.send)
-                .onSubmit(ask)
-        }
-        .padding(.vertical, .spacing105x)
-        .padding(.leading, .spacing05x)
-        .frame(maxWidth: .infinity, minHeight: BrightButtonSizes.large.rawValue, alignment: .leading)
-    }
-
-    // As in Lighthouse's own bar; the picked source opens Lighthouse with its picker.
-    private var attachMenu: some View {
-        Menu {
-            ForEach(BrightChatAttachmentSource.allCases.filter(\.isAvailable).reversed()) { source in
-                Button {
-                    isFocused = false
-                    onAttach(source)
-                } label: {
-                    Label(source.title, systemImage: source.symbol)
-                }
-            }
-        } label: {
-            Image(systemName: "plus")
-                .font(.standard(size: .subheading1, weight: .regular))
-                .foregroundStyle(Color.textColor)
-                .frame(width: BrightButtonSizes.medium.rawValue, height: BrightButtonSizes.large.rawValue)
-                .contentShape(Rectangle())
-        }
-        .accessibilityLabel(Constants.attachLabel)
-    }
-
-    @ViewBuilder
-    private var actionButton: some View {
-        if hasText {
-            BrightRoundButton(systemImage: "arrow.up", size: .large, color: .defaultWhiteBlack, imageColor: .defaultBlackWhite) {
-                ask()
-            }
-            .accessibilityLabel(Constants.sendLabel)
-            .transition(.scale.combined(with: .opacity))
-        } else {
-            BrightRoundButton(systemImage: "sparkles", size: .large) {
-                openTopicID = nil
-                showsTopics.toggle()
-            }
-            .accessibilityLabel(showsTopics ? Constants.hideLabel : Constants.showLabel)
-            .brightHapticV5(.light, trigger: showsTopics)
-            .transition(.scale.combined(with: .opacity))
         }
     }
 
     private func ask() {
         let question = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !question.isEmpty else { return }
+        let sent = attachments
         isFocused = false
         showsTopics = false
-        onAsk(question)
+        onAsk(question, sent)
         Task { @MainActor in
             text = ""
+            attachments = []
         }
     }
 
     private enum Constants {
-        static let placeholder = "Ask Lighthouse Anything"
         static let openLabel = "Open Lighthouse"
-        static let sendLabel = "Ask Lighthouse"
-        static let showLabel = "Show suggestions"
-        static let hideLabel = "Hide suggestions"
-        static let attachLabel = "Add a photo or file"
-        static let maxLines = 5
+        static let backdropFade: CGFloat = .spacing12x
+        static let backdropOpenFade: CGFloat = .spacing12x * 2
     }
 }
 
@@ -174,7 +150,7 @@ struct LighthouseAskBarTypingKey: PreferenceKey {
 }
 
 #Preview {
-    LighthouseAskBar(model: .chatGPT, topics: BrightSuggestionsDemo.topics, onOpen: {}, onAsk: { _ in }, onAttach: { _ in })
+    LighthouseAskBar(model: .chatGPT, topics: BrightSuggestionsDemo.topics, onOpen: {}, onAsk: { _, _ in })
         .frame(maxHeight: .infinity, alignment: .bottom)
         .background(Color.defaultBackground)
 }

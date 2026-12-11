@@ -3,10 +3,7 @@
 //  Bright
 //
 
-import PDFKit
-import PhotosUI
 import SwiftUI
-import UniformTypeIdentifiers
 
 struct LighthouseScreen: View {
     @Bindable var viewModel: LighthouseViewModel
@@ -18,7 +15,6 @@ struct LighthouseScreen: View {
     @State private var showsWhisperLabel = false
     @State private var attachments = [BrightChatAttachment]()
     @State private var attachmentSource: BrightChatAttachmentSource?
-    @State private var pickedPhotos = [PhotosPickerItem]()
     @State private var dictation = BrightDictation()
     @FocusState private var isTyping: Bool
 
@@ -49,16 +45,6 @@ struct LighthouseScreen: View {
             viewModel.startsDictation = false
             dictation.isStartRequested = true
         }
-        .onChange(of: viewModel.startsTyping, initial: true) { _, startsTyping in
-            guard startsTyping else { return }
-            viewModel.startsTyping = false
-            isTyping = true
-        }
-        .onChange(of: viewModel.startsAttachment, initial: true) { _, source in
-            guard let source else { return }
-            viewModel.startsAttachment = nil
-            attachmentSource = source
-        }
         .onChange(of: isMenuOpen) { _, isMenuOpen in
             guard isMenuOpen else { return }
             isTyping = false
@@ -73,7 +59,6 @@ struct LighthouseScreen: View {
             showingHistory: $showingHistory,
             attachments: $attachments,
             attachmentSource: $attachmentSource,
-            pickedPhotos: $pickedPhotos,
             onOpen: openThread
         ))
     }
@@ -147,7 +132,7 @@ struct LighthouseScreen: View {
 
             Spacer(minLength: .spacing0x)
 
-            BrightRoundButton(systemImage: "xmark", size: .large, onTapCallback: onClose)
+            BrightRoundButton(systemImage: "xmark", size: .large, onTapCallback: close)
                 .accessibilityLabel(Constants.closeLabel)
         }
         .padding(.horizontal, .spacing3x)
@@ -166,7 +151,7 @@ struct LighthouseScreen: View {
             isTyping: $isTyping,
             attachments: $attachments,
             dictation: dictation,
-            onDismiss: onClose,
+            onDismiss: close,
             onAttach: { attachmentSource = $0 }
         )
     }
@@ -190,6 +175,19 @@ struct LighthouseScreen: View {
                 openThread(entry)
             }
         )
+    }
+
+    // The keyboard goes down first, then Lighthouse closes, so the two don't move at once.
+    private func close() {
+        guard isTyping else {
+            onClose()
+            return
+        }
+        isTyping = false
+        Task {
+            try? await Task.sleep(for: Constants.keyboardDismissDuration)
+            onClose()
+        }
     }
 
     private func startNewChat() {
@@ -228,6 +226,8 @@ struct LighthouseScreen: View {
         static let whisperTitle = "Whisper mode"
         static let temporaryChatTitle = "Temporary Chat"
         static let whisperLabelDuration: Duration = .seconds(3)
+        // The keyboard's own slide down.
+        static let keyboardDismissDuration: Duration = .milliseconds(250)
     }
 }
 
@@ -287,7 +287,6 @@ private struct LighthouseScreenPresentations: ViewModifier {
     @Binding var showingHistory: Bool
     @Binding var attachments: [BrightChatAttachment]
     @Binding var attachmentSource: BrightChatAttachmentSource?
-    @Binding var pickedPhotos: [PhotosPickerItem]
     let onOpen: (LighthouseHistoryEntry) -> Void
 
     func body(content: Content) -> some View {
@@ -331,30 +330,7 @@ private struct LighthouseScreenPresentations: ViewModifier {
                     }
                 }
             }
-            .photosPicker(
-                isPresented: attaching(.photos),
-                selection: $pickedPhotos,
-                maxSelectionCount: Constants.maxAttachments,
-                matching: .images
-            )
-            .onChange(of: pickedPhotos) { _, items in
-                guard !items.isEmpty else { return }
-                pickedPhotos = []
-                Task { await attach(items) }
-            }
-            .fullScreenCover(isPresented: attaching(.camera)) {
-                BrightCameraPicker { image in
-                    attachments.append(BrightChatAttachment(image: image))
-                }
-                .ignoresSafeArea()
-            }
-            .fileImporter(
-                isPresented: attaching(.files),
-                allowedContentTypes: [.image, .pdf],
-                allowsMultipleSelection: true
-            ) { result in
-                attach(try? result.get())
-            }
+            .lighthouseAttachmentPickers(source: $attachmentSource, attachments: $attachments)
             .fullScreenCover(isPresented: $viewModel.showingModelSelector) {
                 LighthouseModelSelectorView(
                     currentModel: viewModel.selectedModel,
@@ -365,41 +341,5 @@ private struct LighthouseScreenPresentations: ViewModifier {
                     viewModel.selectedModel = $0
                 }
             }
-    }
-
-    private func attaching(_ source: BrightChatAttachmentSource) -> Binding<Bool> {
-        Binding(
-            get: { attachmentSource == source },
-            set: { if !$0, attachmentSource == source { attachmentSource = nil } }
-        )
-    }
-
-    private func attach(_ items: [PhotosPickerItem]) async {
-        for item in items {
-            guard let data = try? await item.loadTransferable(type: Data.self),
-                  let image = UIImage(data: data) else { continue }
-            attachments.append(BrightChatAttachment(image: image))
-        }
-    }
-
-    private func attach(_ urls: [URL]?) {
-        for url in urls ?? [] {
-            let accessed = url.startAccessingSecurityScopedResource()
-            defer {
-                if accessed { url.stopAccessingSecurityScopedResource() }
-            }
-            guard let data = try? Data(contentsOf: url) else { continue }
-            if UTType(filenameExtension: url.pathExtension)?.conforms(to: .pdf) == true {
-                guard let preview = PDFDocument(data: data)?.page(at: 0)?.thumbnail(of: Constants.pdfPreviewSize, for: .mediaBox) else { continue }
-                attachments.append(BrightChatAttachment(image: preview, file: data, contentType: "application/pdf"))
-            } else if let image = UIImage(data: data) {
-                attachments.append(BrightChatAttachment(image: image))
-            }
-        }
-    }
-
-    private enum Constants {
-        static let maxAttachments = 4
-        static let pdfPreviewSize = CGSize(width: 240, height: 320)
     }
 }

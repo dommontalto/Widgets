@@ -659,7 +659,7 @@ struct BrightChatV5<Payload, Response: View, ModelPicker: View>: View {
                 modelPicker
             }
             .padding(.horizontal, BrightPromptBarMetrics.margin)
-            .padding(.bottom, isTyping.wrappedValue ? BrightPromptBarMetrics.typingGap : BrightPromptBarMetrics.margin)
+            .padding(.bottom, BrightPromptBarMetrics.bottomGap)
         }
         .animation(.brightEaseInOut, value: messages.isEmpty)
         .animation(.brightEaseInOut, value: topics?.isShown.wrappedValue)

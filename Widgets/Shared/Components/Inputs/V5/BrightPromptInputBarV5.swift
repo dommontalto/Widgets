@@ -94,6 +94,7 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
 
     @State private var nudge = 0
     @State private var ownDictation = BrightDictation()
+    @State private var isWrapped = false
 
     private var dictation: BrightDictation {
         sharedDictation ?? ownDictation
@@ -132,31 +133,32 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
     }
 
     var body: some View {
+        // Attachments sit inside the bar, above the text, and open it out as a long question does.
         VStack(alignment: .leading, spacing: .spacing1x) {
             if !attachments.isEmpty {
                 attachmentStrip
-                    .transition(.scale(scale: 0.9, anchor: .bottomLeading).combined(with: .opacity))
+                    .transition(.scale(scale: 0.9, anchor: .topLeading).combined(with: .opacity))
             }
 
-            HStack(alignment: .bottom, spacing: .spacing1x) {
+            BrightPromptBarLayout(isWrapped: isExpanded) {
                 if showsModelPicker {
                     modelPicker
                         .frame(height: BrightButtonSizes.large.rawValue)
                 }
 
                 field
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .layoutValue(key: BrightPromptBarFieldKey.self, value: true)
 
                 attachMenu
 
                 actionButton
             }
-            .padding(Constants.inset)
-            .frame(minHeight: Constants.height)
-            .contentShape(Capsule())
-            .onTapGesture { isFocused.wrappedValue = true }
-            .modifier(BrightGlassEffectV5())
         }
+        .padding(Constants.inset)
+        .frame(minHeight: Constants.height)
+        .contentShape(RoundedRectangle(cornerRadius: .cardCornerRadius, style: .continuous))
+        .onTapGesture { isFocused.wrappedValue = true }
+        .modifier(BrightGlassEffectV5(shape: .roundedRect, cornerRadius: .cardCornerRadius))
         .animation(.brightBouncy, value: isBusy)
         .animation(.brightSnappy, value: attachments)
         .animation(.brightSnappy, value: action)
@@ -188,12 +190,17 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
                 .focused(isFocused)
                 .submitLabel(.return)
         }
+        .brightPromptWrapProbeV5(text: text, font: .standard(size: .body1, weight: .regular), isWrapped: $isWrapped)
         .padding(.vertical, Constants.fieldInset)
-        .padding(.leading, showsModelPicker ? .spacing05x : .spacing105x)
+        .padding(.leading, showsModelPicker && !isExpanded ? .spacing05x : .spacing105x)
         .frame(minHeight: BrightButtonSizes.large.rawValue)
         .onGeometryChange(for: CGRect.self) {
             $0.frame(in: .named(BrightChatSpace.input))
         } action: { fieldFrame.wrappedValue = $0 }
+    }
+
+    private var isExpanded: Bool {
+        isWrapped || !attachments.isEmpty
     }
 
     private var attachmentStrip: some View {
@@ -203,10 +210,8 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
                     thumbnail(attachment)
                 }
             }
-            .padding(.top, .spacing1x)
-            .padding(.horizontal, .spacing1x)
+            .padding(.top, .spacing05x)
         }
-        .scrollClipDisabled()
     }
 
     private func thumbnail(_ attachment: BrightChatAttachment) -> some View {
@@ -296,14 +301,14 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
         var imageColor: Color? {
             switch self {
             case .dictating, .stop: .defaultRed
-            case .send: .defaultBlackWhite
-            case .suggest, .suggesting, .dictate: nil
+            case .send, .suggesting: .defaultBlackWhite
+            case .suggest, .dictate: nil
             }
         }
 
-        // Send stands out solid: white on dark, black on light.
+        // Send, and the sparkles while the suggestions show, stand out solid: white on dark, black on light.
         var color: Color? {
-            self == .send ? .defaultWhiteBlack : nil
+            self == .send || self == .suggesting ? .defaultWhiteBlack : nil
         }
     }
 
@@ -358,15 +363,146 @@ struct BrightPromptInputBarV5<ModelPicker: View>: View {
     }
 }
 
+// The bar's controls in a row around the field while the text fits on a line; once it wraps,
+// the field takes the full width on top and the controls sit in a row beneath, keeping their
+// sides. One layout for both, so the field keeps its identity and the keyboard stays up.
+struct BrightPromptBarLayout: Layout {
+    var isWrapped: Bool
+    var spacing: CGFloat = .spacing1x
+
+    private struct Parts {
+        var leading: [LayoutSubview] = []
+        var field: LayoutSubview?
+        var trailing: [LayoutSubview] = []
+    }
+
+    private func split(_ subviews: Subviews) -> Parts {
+        var parts = Parts()
+        for subview in subviews {
+            if subview[BrightPromptBarFieldKey.self] {
+                parts.field = subview
+            } else if parts.field == nil {
+                parts.leading.append(subview)
+            } else {
+                parts.trailing.append(subview)
+            }
+        }
+        return parts
+    }
+
+    private func rowWidth(of controls: [LayoutSubview]) -> CGFloat {
+        guard !controls.isEmpty else { return 0 }
+        return controls.map { $0.sizeThatFits(.unspecified).width }.reduce(0, +) + spacing * CGFloat(controls.count - 1)
+    }
+
+    private func rowHeight(of controls: [LayoutSubview]) -> CGFloat {
+        controls.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0
+    }
+
+    // The field's width and height, and the controls' row height.
+    private func measure(_ parts: Parts, width: CGFloat) -> (fieldWidth: CGFloat, fieldHeight: CGFloat, rowHeight: CGFloat) {
+        let controls = parts.leading + parts.trailing
+        let controlsHeight = rowHeight(of: controls)
+        let fieldWidth: CGFloat
+        if isWrapped {
+            fieldWidth = width
+        } else {
+            let leading = rowWidth(of: parts.leading)
+            let trailing = rowWidth(of: parts.trailing)
+            let gaps = (parts.leading.isEmpty ? 0 : spacing) + (parts.trailing.isEmpty ? 0 : spacing)
+            fieldWidth = max(width - leading - trailing - gaps, 0)
+        }
+        let fieldHeight = parts.field?.sizeThatFits(ProposedViewSize(width: fieldWidth, height: nil)).height ?? 0
+        return (fieldWidth, fieldHeight, controlsHeight)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let parts = split(subviews)
+        let width = proposal.width ?? rowWidth(of: parts.leading + parts.trailing) + spacing * 2
+        let size = measure(parts, width: width)
+        let height = isWrapped ? size.fieldHeight + spacing + size.rowHeight : max(size.fieldHeight, size.rowHeight)
+        return CGSize(width: width, height: height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let parts = split(subviews)
+        let size = measure(parts, width: bounds.width)
+        let rowBottom = bounds.maxY
+        var x = bounds.minX
+        for control in parts.leading {
+            let controlSize = control.sizeThatFits(.unspecified)
+            control.place(at: CGPoint(x: x, y: rowBottom), anchor: .bottomLeading, proposal: ProposedViewSize(controlSize))
+            x += controlSize.width + spacing
+        }
+        if let field = parts.field {
+            let origin = isWrapped ? CGPoint(x: bounds.minX, y: bounds.minY) : CGPoint(x: x, y: rowBottom - size.fieldHeight)
+            field.place(at: origin, anchor: .topLeading, proposal: ProposedViewSize(width: size.fieldWidth, height: size.fieldHeight))
+        }
+        var trailingX = bounds.maxX
+        for control in parts.trailing.reversed() {
+            let controlSize = control.sizeThatFits(.unspecified)
+            control.place(at: CGPoint(x: trailingX, y: rowBottom), anchor: .bottomTrailing, proposal: ProposedViewSize(controlSize))
+            trailingX -= controlSize.width + spacing
+        }
+    }
+}
+
+struct BrightPromptBarFieldKey: LayoutValueKey {
+    static let defaultValue = false
+}
+
+extension View {
+    // Sets isWrapped once the text runs past one line of the field. Measured against the field's
+    // width from before it wrapped, so the wider wrapped field can't fit the line and flip it back.
+    func brightPromptWrapProbeV5(text: String, font: Font, isWrapped: Binding<Bool>) -> some View {
+        modifier(BrightPromptWrapProbe(text: text, font: font, isWrapped: isWrapped))
+    }
+}
+
+private struct BrightPromptWrapProbe: ViewModifier {
+    let text: String
+    let font: Font
+    @Binding var isWrapped: Bool
+
+    @State private var textWidth: CGFloat = 0
+    @State private var lineWidth: CGFloat = 0
+
+    func body(content: Content) -> some View {
+        content
+            .background(alignment: .leading) {
+                Text(text)
+                    .font(font)
+                    .lineLimit(1)
+                    .fixedSize()
+                    .hidden()
+                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                        textWidth = width
+                        update()
+                    }
+            }
+            .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { width in
+                if !isWrapped { lineWidth = width }
+                update()
+            }
+            .onChange(of: text) { update() }
+    }
+
+    private func update() {
+        let wraps = !text.isEmpty && (text.contains("\n") || (lineWidth > 0 && textWidth > lineWidth))
+        guard wraps != isWrapped else { return }
+        withAnimation(.brightSnappy) { isWrapped = wraps }
+    }
+}
+
 // Shared with the ask bar on inner screens, so the two sit and size alike.
 enum BrightPromptBarMetrics {
     // The system dock's capsule on iPhone, measured rather than documented.
     static let height: CGFloat = 62
     static let inset = (height - BrightButtonSizes.large.rawValue) / 2
-    // From the screen's sides and bottom edge, as the dock sits.
+    // From the screen's sides, as the dock sits.
     static let margin: CGFloat = 21
-    // Above the keyboard while typing.
-    static let typingGap: CGFloat = .spacing1x
+    // Below the bar: from the screen's bottom edge, or from the keyboard while it's up.
+    static let bottomGap: CGFloat = .spacing205x
 }
 
 private enum Constants {
@@ -374,7 +510,7 @@ private enum Constants {
     static let inset = BrightPromptBarMetrics.inset
     static let fieldInset: CGFloat = .spacing105x
     static let maxLines = 5
-    static let thumbnailSize: CGFloat = .spacing10x
+    static let thumbnailSize: CGFloat = .spacing10x * 2
     static let removeSize: CGFloat = .spacing3x
     static let placeholder = "Ask Lighthouse Anything"
 }
