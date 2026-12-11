@@ -9,6 +9,9 @@ import SwiftUI
 
 extension EnvironmentValues {
     @Entry var brightCardColor: Color = .defaultCards
+    // Set by a host that shows cards somewhere other than their home, such as
+    // Lighthouse showing home widgets: it wins over a card's own colour.
+    @Entry var brightCardColorOverride: Color?
 }
 
 struct BrightCardModifierV5: ViewModifier {
@@ -20,8 +23,9 @@ struct BrightCardModifierV5: ViewModifier {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.brightCardColor) private var environmentColor
+    @Environment(\.brightCardColorOverride) private var overrideColor
 
-    private var color: Color { explicitColor ?? environmentColor }
+    private var color: Color { overrideColor ?? explicitColor ?? environmentColor }
 
     init(
         color: Color? = nil,

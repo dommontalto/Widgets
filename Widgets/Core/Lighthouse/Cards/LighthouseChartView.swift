@@ -15,6 +15,7 @@ struct LighthouseChartView: View {
     var body: some View {
         if let inputs = LighthouseChartInputs(chart) {
             LighthouseChartWidget(chart: chart, inputs: inputs)
+                .environment(\.brightCardColorOverride, .defaultCards)
                 .aspectRatio(inputs.size == .large ? Constants.largeAspect : Constants.mediumAspect, contentMode: .fit)
                 .frame(maxWidth: .infinity)
                 .contentShape(Rectangle())

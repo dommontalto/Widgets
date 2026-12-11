@@ -54,7 +54,8 @@ struct LighthouseResponseView: View {
     private func blockView(_ block: LighthouseBlock) -> some View {
         switch block {
         case let .text(text):
-            LighthouseTextBlockView(block: text, claims: reply.claims(for: text.claims), allClaims: Array(reply.claimsByID.values))
+            LighthouseTextBlockView(block: text, claims: reply.claims(for: text.claims), allClaims: Array(reply.claimsByID.values),
+                                    isStreaming: reply.status == .streaming)
         case let .choices(choices):
             LighthouseChoiceBox(
                 options: choices.options,
@@ -219,6 +220,7 @@ struct LighthouseTextBlockView: View {
     let claims: [LighthouseClaim]
     // Every claim in the reply, for the Atlas group size an Atlas figure is shown with.
     var allClaims: [LighthouseClaim] = []
+    var isStreaming = false
 
     @State private var showsClaims = false
 
@@ -230,7 +232,7 @@ struct LighthouseTextBlockView: View {
                     .foregroundStyle(Color.lightTextColor)
             }
 
-            LighthouseMarkdown(text: block.text)
+            LighthouseMarkdown(text: block.text, streams: isStreaming)
 
             // A general-knowledge block isn't the person's data, so it has no figures line.
             if !claims.isEmpty, !block.isGeneralKnowledge {
@@ -315,13 +317,57 @@ struct LighthouseMarkdown: View {
 
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.openURL) private var openURL
+    // Characters shown so far while an answer streams in; nil shows it all.
+    @State private var shown: Int?
+    @State private var cache = LighthouseMarkdownCache()
+
+    // A streaming answer types itself out smoothly, a few characters a frame
+    // with the newest fading in, however unevenly its chunks arrive.
+    init(text: String, streams: Bool = false) {
+        self.text = text
+        _shown = State(initialValue: streams ? .zero : nil)
+    }
 
     var body: some View {
+        let full = cache.attributed(text, colorScheme: colorScheme)
         LighthouseSelectableText(
-            text: Self.attributed(Self.lines(text), colorScheme: colorScheme),
+            text: Self.revealing(full, upTo: shown),
             onLink: { openURL($0) }
         )
         .frame(maxWidth: .infinity, alignment: .leading)
+        .task(id: full.length) { await catchUp(to: full.length) }
+    }
+
+    // Moves a share of what's left each frame, so it eases into a burst and
+    // never stalls on a slow one.
+    private func catchUp(to length: Int) async {
+        guard var current = shown else { return }
+        while current < length, !Task.isCancelled {
+            current = min(length, current + max(Constants.minStep, (length - current) / Constants.catchUpShare))
+            shown = current
+            try? await Task.sleep(for: Constants.frame)
+        }
+    }
+
+    private static func revealing(_ full: NSAttributedString, upTo shown: Int?) -> NSAttributedString {
+        guard let shown, shown < full.length else { return full }
+        let visible = NSMutableAttributedString(attributedString: full.attributedSubstring(from: NSRange(location: 0, length: shown)))
+        let fade = min(Constants.fadeLength, shown)
+        for offset in 0..<fade {
+            let index = shown - fade + offset
+            let range = NSRange(location: index, length: 1)
+            guard let color = visible.attribute(.foregroundColor, at: index, effectiveRange: nil) as? UIColor else { continue }
+            let share = CGFloat(fade - offset) / CGFloat(fade + 1)
+            visible.addAttribute(.foregroundColor, value: color.withAlphaComponent(color.cgColor.alpha * (1 - share)), range: range)
+        }
+        return visible
+    }
+
+    private enum Constants {
+        static let minStep = 1
+        static let catchUpShare = 8
+        static let fadeLength = 14
+        static let frame: Duration = .milliseconds(16)
     }
 
     enum Line: Equatable {
@@ -564,4 +610,20 @@ struct LighthouseNoticeView: View {
 // A block or card this version can't draw.
 enum LighthouseUpdatePrompt {
     static let text = "Update Bright to see this"
+}
+
+// The parsed answer, kept between frames so a typing reveal doesn't re-parse the markdown every tick.
+private final class LighthouseMarkdownCache {
+    private var text: String?
+    private var colorScheme: ColorScheme?
+    private var result = NSAttributedString()
+
+    func attributed(_ text: String, colorScheme: ColorScheme) -> NSAttributedString {
+        if text != self.text || colorScheme != self.colorScheme {
+            self.text = text
+            self.colorScheme = colorScheme
+            result = LighthouseMarkdown.attributed(LighthouseMarkdown.lines(text), colorScheme: colorScheme)
+        }
+        return result
+    }
 }
