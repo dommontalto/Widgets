@@ -68,6 +68,11 @@ final class BrightSwipePageState {
     var pageTitleOpacities: [Int: CGFloat] = [:]
     var pageScrollY: [Int: CGFloat] = [:]
     var pageHeroY: [Int: CGFloat] = [:]
+    // Each page's raw scroll offset, and the room its pull to refresh is holding open above the
+    // content: the header follows the two together, so it stays down with the content while the
+    // Bright mark finishes. Read only to work the header out, so not observed.
+    @ObservationIgnored var pageRawScrollY: [Int: CGFloat] = [:]
+    @ObservationIgnored var pageRefreshHold: [Int: CGFloat] = [:]
 
     var preferenceOpacity: CGFloat = 0
     var activeOpacity: CGFloat = 0
@@ -153,6 +158,8 @@ struct BrightSwipePageViewV5<Content: View>: View {
     let hero: BrightHeroGradientV5.Style?
     let refreshPageIndex: Int?
     let onRefresh: (() async -> Void)?
+    // Pull to refresh draws the Bright mark in place of the system spinner.
+    let usesBrightRefresh: Bool
     // A tap on a pill, selected or not, before the selection moves. The
     // selection change itself carries the haptic, so a tap on the pill that
     // is already selected is otherwise silent — a host can decide it is not.
@@ -198,6 +205,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
         hero: BrightHeroGradientV5.Style? = nil,
         refreshPageIndex: Int? = nil,
         onRefresh: (() async -> Void)? = nil,
+        usesBrightRefresh: Bool = false,
         onPillTap: ((Int) -> Void)? = nil,
         file: String? = #file,
         selectedIndex: Binding<Int>,
@@ -229,6 +237,7 @@ struct BrightSwipePageViewV5<Content: View>: View {
         self.hero = hero
         self.refreshPageIndex = refreshPageIndex
         self.onRefresh = onRefresh
+        self.usesBrightRefresh = usesBrightRefresh
         self.onPillTap = onPillTap
         self.file = file
         _selectedIndex = selectedIndex
@@ -409,48 +418,64 @@ struct BrightSwipePageViewV5<Content: View>: View {
     private func page(at i: Int) -> some View {
         Group {
             if let fakeLargeTitle, !pagesBringTheirOwnScroll {
-                ScrollView {
-                    VStack(alignment: .leading, spacing: 0) {
-                        if !fakeLargeTitle.isEmpty {
-                            VStack(alignment: .leading, spacing: .spacing1x) {
-                                HStack(alignment: .firstTextBaseline, spacing: .spacing1x) {
-                                    BrightText(fakeLargeTitle, size: titleSize, weight: titleWeight)
-                                    if let titleAccessory {
-                                        titleAccessory
+                BrightRefreshHostV5 { refresh in
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 0) {
+                            BrightRefreshGapV5(model: refresh)
+                            if !fakeLargeTitle.isEmpty {
+                                VStack(alignment: .leading, spacing: .spacing1x) {
+                                    HStack(alignment: .firstTextBaseline, spacing: .spacing1x) {
+                                        BrightText(fakeLargeTitle, size: titleSize, weight: titleWeight)
+                                        if let titleAccessory {
+                                            titleAccessory
+                                        }
+                                    }
+                                    if let titleSubtitle {
+                                        titleSubtitle
                                     }
                                 }
-                                if let titleSubtitle {
-                                    titleSubtitle
-                                }
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .padding(.leading, .spacing3x)
+                                .padding(.top, titleTopInset)
+                                // When the floating overlay is present it renders the
+                                // visible (pinned) title; the per-page copy only reserves
+                                // space so content keeps its position. With no overlay
+                                // the per-page title is shown.
+                                .opacity(shouldShowFloatingPill ? 0 : 1)
+                                .padding(.bottom, titlePillSpacing)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.leading, .spacing3x)
-                            .padding(.top, titleTopInset)
-                            // When the floating overlay is present it renders the
-                            // visible (pinned) title; the per-page copy only reserves
-                            // space so content keeps its position. With no overlay
-                            // the per-page title is shown.
-                            .opacity(shouldShowFloatingPill ? 0 : 1)
-                            .padding(.bottom, titlePillSpacing)
+                            // Reserve the pill row's height whether or not the inline
+                            // tabs are shown, so hiding them (e.g. Health edit mode)
+                            // doesn't shift the content up.
+                            if !pillsInToolbar {
+                                Color.clear
+                                    .frame(height: SwipePageConstants.pillHeight)
+                                    .padding(.bottom, .spacing2x)
+                            }
+                            content(i)
                         }
-                        // Reserve the pill row's height whether or not the inline
-                        // tabs are shown, so hiding them (e.g. Health edit mode)
-                        // doesn't shift the content up.
-                        if !pillsInToolbar {
-                            Color.clear
-                                .frame(height: SwipePageConstants.pillHeight)
-                                .padding(.bottom, .spacing2x)
+                    }
+                    .modifier(BrightRefreshV5(model: refresh, action: usesBrightRefresh ? refreshAction(at: i) : nil))
+                    .scrollDismissesKeyboard(scrollDismissesKeyboardMode)
+                    .scrollDisabled(i == verticalScrollDisabledPageIndex)
+                    .modifier(OptionalRefresh(action: usesBrightRefresh ? nil : refreshAction(at: i)))
+                    .modifier(OptionalScrollPosition(
+                        position: i == scrollControlledPageIndex ? verticalScrollPosition : nil
+                    ))
+                    .modifier(PageScrollTracking { handlePageScroll(at: i, metrics: $0) })
+                    // The gap opens and closes without a scroll; this keeps the header with it, in the
+                    // same animation.
+                    .onChange(of: refresh.hold) { old, hold in
+                        state.pageRefreshHold[i] = hold
+                        // The gap closing when the refresh is done eases the content up; the header
+                        // rises with it in the same ease rather than snapping.
+                        if hold == 0, old > 0 {
+                            withAnimation(.brightEaseInOut) { followHeader(at: i) }
+                        } else {
+                            followHeader(at: i)
                         }
-                        content(i)
                     }
                 }
-                .scrollDismissesKeyboard(scrollDismissesKeyboardMode)
-                .scrollDisabled(i == verticalScrollDisabledPageIndex)
-                .modifier(OptionalRefresh(action: refreshPageIndex.map { $0 == i } ?? true ? onRefresh : nil))
-                .modifier(OptionalScrollPosition(
-                    position: i == scrollControlledPageIndex ? verticalScrollPosition : nil
-                ))
-                .modifier(PageScrollTracking { handlePageScroll(at: i, metrics: $0) })
             } else if shouldShowFloatingPill {
                 content(i)
                     .frame(maxHeight: .infinity)
@@ -474,8 +499,19 @@ struct BrightSwipePageViewV5<Content: View>: View {
         }
     }
 
+    private func refreshAction(at i: Int) -> (() async -> Void)? {
+        refreshPageIndex.map { $0 == i } ?? true ? onRefresh : nil
+    }
+
     private func handlePageScroll(at i: Int, metrics: PageScrollMetrics) {
         onPageScroll?(i, metrics.y, metrics.maxY)
+        state.pageRawScrollY[i] = metrics.y
+        followHeader(at: i)
+    }
+
+    private func followHeader(at i: Int) {
+        // The refresh gap pushes the content down as a pull would, so the header counts it as one.
+        let y = (state.pageRawScrollY[i] ?? 0) - (state.pageRefreshHold[i] ?? 0)
         // The header follows the first stretch of a scroll and then holds:
         // the title has faded and frozen, the pills have stopped under it.
         // Past that point the offset is clamped, so a long scroll writes
@@ -486,9 +522,9 @@ struct BrightSwipePageViewV5<Content: View>: View {
         // climb: they stop where the title began, not at the very edge.
         let followRun = pillFollowMaxShift ?? max(0, state.titleBlockHeight - titleTopInset)
         let headerCap = max(SwipePageConstants.titleFadeSettled, .spacing2x + followRun)
-        let newY = min(metrics.y, headerCap)
+        let newY = min(y, headerCap)
         if hero != nil {
-            let heroY = min(max(metrics.y, 0), BrightHeroGradientV5.height)
+            let heroY = min(max(y, 0), BrightHeroGradientV5.height)
             if state.pageHeroY[i] != heroY { state.pageHeroY[i] = heroY }
         }
         // The geometry reports on any change, and a sheet changing height

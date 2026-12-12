@@ -54,6 +54,9 @@ struct SleepView: View {
             pages: SleepViewTab.allCases.map { SwipePage(title: $0.title, systemImage: $0.systemImage) },
             fakeLargeTitle: "Sleep",
             hero: .sleep,
+            // Demo data never changes, so the refresh only shows the Bright mark sweep.
+            onRefresh: {},
+            usesBrightRefresh: true,
             selectedIndex: $selectedTabIndex
         ) { index in
             switch SleepViewTab(rawValue: index) ?? .summary {
