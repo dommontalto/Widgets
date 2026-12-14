@@ -125,6 +125,12 @@ struct HealthView: View {
                     }
                 }
 
+                if !editor.isEditing {
+                    ToolbarItem(placement: .topBarTrailing) {
+                        TabPlusEntrancePicker()
+                    }
+                }
+
                 if editor.isEditing {
                     ToolbarItem(placement: .topBarTrailing) {
                         Button {

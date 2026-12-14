@@ -30,6 +30,7 @@ struct MainDockView: View {
     @State private var askBarAttachments: [BrightChatAttachment] = []
     // Where Lighthouse's closing wave folds into, while the app plays it after the cover has gone.
     @State private var closingWaveSource: CGRect?
+    @State private var showsPlusMenu = false
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -51,6 +52,16 @@ struct MainDockView: View {
                 }
                 .transition(.move(edge: .bottom).combined(with: .opacity))
                 // Held above the tab view while it leaves; a ZStack drops a removed view's order, so it slid away unseen.
+                .zIndex(1)
+            }
+
+            if showsPlusMenu {
+                TabPlusOverlayView { item in
+                    showsPlusMenu = false
+                    if item == .lighthouse { openLighthouse(nil) }
+                } onClose: {
+                    showsPlusMenu = false
+                }
                 .zIndex(1)
             }
 
@@ -87,11 +98,12 @@ struct MainDockView: View {
         // A downward swipe anywhere pulls the keyboard down with the finger, as it does in Lighthouse.
         .brightKeyboardDismissDragV5(isActive: isAskBarTyping)
         // The plus is a tab of its own: undo the switch to it with the tab bar's
-        // animations off, so it never shows.
+        // animations off, so it never shows, and open the plus menu instead.
         .onChange(of: selectedTab) { oldTab, newTab in
             if newTab == .add {
                 UITabBar.setAnimationsEnabled(false)
                 selectedTab = oldTab
+                if lighthouseRequest == nil { showsPlusMenu = true }
                 DispatchQueue.main.async {
                     UITabBar.setAnimationsEnabled(true)
                 }
@@ -117,7 +129,7 @@ struct MainDockView: View {
         .presentationBackground(.clear)
     }
 
-    // Laid over the system plus tab: a hold opens Lighthouse.
+    // Laid over the system plus tab: a tap opens the plus menu, a hold opens Lighthouse.
     private var plusOverlayButton: some View {
         Color.clear
             .frame(width: Constants.plusTargetWidth, height: Constants.plusTargetHeight)
@@ -129,6 +141,10 @@ struct MainDockView: View {
                         .onAppear { plusFrame = geometry.frame(in: .global) }
                         .onChange(of: geometry.frame(in: .global)) { _, frame in plusFrame = frame }
                 }
+            }
+            .onTapGesture {
+                guard lighthouseRequest == nil else { return }
+                showsPlusMenu = true
             }
             .onLongPressGesture(minimumDuration: Constants.holdDuration) {
                 BrightHaptic.medium.play()

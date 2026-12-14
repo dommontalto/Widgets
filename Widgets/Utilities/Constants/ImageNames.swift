@@ -30,6 +30,19 @@ nonisolated class ImageNames {
     static let wellbeingTileV5 = "wellbeing_tile_v5"
     static let pencilBlueV5 = "pencil_blue_v5"
 
+    // MARK: - Plus menu
+
+    static let manualLogTileV5 = "manual_log_tile_v5"
+    static let searchMealTileV5 = "search_meal_tile_v5"
+    static let savedMealsTileV5 = "saved_meals_tile_v5"
+    static let voiceTileV5 = "voice_tile_v5"
+    static let cameraTileV5 = "camera_tile_v5"
+    static let scanBarcodeTileV5 = "scan_barcode_tile_v5"
+    static let importRecipeTileV5 = "import_recipe_tile_v5"
+    static let createRecipeTileV5 = "create_recipe_tile_v5"
+    static let uploadDocumentTileV5 = "upload_document_tile_v5"
+    static let customiseTileV5 = "customise_tile_v5"
+
     // MARK: - Genome
 
     static let lighthouseCirclePlusV5     = "Lighthouse/lighthouse_circle_plus_v5"
